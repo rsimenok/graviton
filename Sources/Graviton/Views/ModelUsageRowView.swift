@@ -431,8 +431,8 @@ public struct QuotaBucketRowView: View {
     private var usageHelp: String {
         guard let usageToday else { return "Used in the current quota window" }
         let start = usageToday.startedAt.formatted(date: .omitted, time: .shortened)
-        let note = usageToday.isPartial ? ". Some usage around a reset or adjustment could not be observed." : "."
-        return "Today's weekly consumption tracked since \(start)\(note)"
+        let note = usageToday.isPartial ? ". Some earlier usage or quota adjustments could not be reconstructed." : "."
+        return "Today's net weekly quota decrease tracked since \(start)\(note)"
     }
 
     private static let resetDateFormatter: DateFormatter = {

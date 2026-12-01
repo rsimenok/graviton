@@ -123,7 +123,7 @@ struct WeeklyQuotaUsageTests {
         }
     }
 
-    @Test("Unknown increases never subtract earlier consumption or assume a full refill")
+    @Test("Unknown increases keep the original baseline without assuming a weekly reset")
     func unknownIncrease() throws {
         try withFile { url in
             let store = WeeklyQuotaUsageStore(customFileURL: url)
@@ -132,8 +132,80 @@ struct WeeklyQuotaUsageTests {
             store.record(snapshot(0.90, at: "2026-11-25T11:00:00Z", reset: nil), calendar: calendar)
             store.record(snapshot(0.85, at: "2026-11-25T12:00:00Z", reset: nil), calendar: calendar)
             let usage = try #require(store.usage(for: "Gemini Models", now: date("2026-11-25T12:00:00Z"), calendar: calendar))
-            #expect(abs(usage.usedPercent - 20) < 0.0001)
+            #expect(usage.usedPercent == 0)
             #expect(usage.isPartial)
+            let restarted = WeeklyQuotaUsageStore(customFileURL: url)
+            restarted.record(snapshot(0.75, at: "2026-11-25T13:00:00Z", reset: nil), calendar: calendar)
+            let afterRestart = try #require(restarted.usage(for: "Gemini Models", now: date("2026-11-25T13:00:00Z"), calendar: calendar))
+            #expect(abs(afterRestart.usedPercent - 5) < 0.0001)
+        }
+    }
+
+    @Test("Balance oscillations cannot count the same decrease twice", arguments: [true, false])
+    func balanceOscillations(knownReset: Bool) throws {
+        try withFile { url in
+            let store = WeeklyQuotaUsageStore(customFileURL: url)
+            let reset = knownReset ? "2026-12-01T09:00:00Z" : nil
+            store.record(snapshot(1, at: "2026-11-25T09:00:00Z", reset: reset), calendar: calendar)
+            store.record(snapshot(0.90, at: "2026-11-25T10:00:00Z", reset: reset), calendar: calendar)
+            store.record(snapshot(0.91, at: "2026-11-25T11:00:00Z", reset: reset), calendar: calendar)
+            store.record(snapshot(0.80, at: "2026-11-25T12:00:00Z", reset: reset), calendar: calendar)
+            let usage = try #require(store.usage(for: "Gemini Models", now: date("2026-11-25T12:00:00Z"), calendar: calendar))
+            #expect(abs(usage.usedPercent - 20) < 0.0001)
+
+            let restarted = WeeklyQuotaUsageStore(customFileURL: url)
+            restarted.record(snapshot(0.81, at: "2026-11-25T13:00:00Z", reset: reset), calendar: calendar)
+            restarted.record(snapshot(0.69, at: "2026-11-25T14:00:00Z", reset: reset), calendar: calendar)
+            let afterRestart = try #require(restarted.usage(for: "Gemini Models", now: date("2026-11-25T14:00:00Z"), calendar: calendar))
+            #expect(abs(afterRestart.usedPercent - 31) < 0.0001)
+        }
+    }
+
+    @Test("Oscillations after a confirmed reset preserve only the net decrease of each cycle")
+    func oscillationsAfterReset() throws {
+        try withFile { url in
+            let store = WeeklyQuotaUsageStore(customFileURL: url)
+            store.record(snapshot(0.80, at: "2026-11-25T09:00:00Z", reset: "2026-11-25T12:00:00Z"), calendar: calendar)
+            store.record(snapshot(0.65, at: "2026-11-25T10:00:00Z", reset: "2026-11-25T12:00:00Z"), calendar: calendar)
+            store.record(snapshot(0.66, at: "2026-11-25T11:00:00Z", reset: "2026-11-25T12:00:00Z"), calendar: calendar)
+            store.record(snapshot(0.90, at: "2026-11-25T13:00:00Z", reset: "2026-12-02T12:00:00Z"), calendar: calendar)
+            store.record(snapshot(0.91, at: "2026-11-25T14:00:00Z", reset: "2026-12-02T12:00:00Z"), calendar: calendar)
+            store.record(snapshot(0.85, at: "2026-11-25T15:00:00Z", reset: "2026-12-02T12:00:00Z"), calendar: calendar)
+            let usage = try #require(store.usage(for: "Gemini Models", now: date("2026-11-25T15:00:00Z"), calendar: calendar))
+            #expect(abs(usage.usedPercent - 29) < 0.0001)
+        }
+    }
+
+    @Test("Legacy counters with a lost baseline restart without retaining inflated usage", arguments: [true, false])
+    func legacyCounterMigration(inflated: Bool) throws {
+        try withFile { url in
+            let observedAt = date("2026-11-25T12:00:00Z")
+            let legacy: [String: Any] = [
+                "version": 1,
+                "dayStart": date("2026-11-25T00:00:00Z").timeIntervalSinceReferenceDate,
+                "timeZoneID": calendar.timeZone.identifier,
+                "observedAt": observedAt.timeIntervalSinceReferenceDate,
+                "groups": ["Gemini Models": [
+                    "startedAt": date("2026-11-25T09:00:00Z").timeIntervalSinceReferenceDate,
+                    "observedAt": observedAt.timeIntervalSinceReferenceDate,
+                    "baselineRemaining": inflated ? 0.70 : 0.80,
+                    "remaining": 0.69,
+                    "consumedBeforeReset": inflated ? 0.40 : 0,
+                    "isPartial": inflated
+                ]]
+            ]
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONSerialization.data(withJSONObject: legacy).write(to: url)
+            let store = WeeklyQuotaUsageStore(customFileURL: url)
+            let initial = try #require(store.usage(for: "Gemini Models", now: observedAt, calendar: calendar))
+            #expect(abs(initial.usedPercent - (inflated ? 0 : 11)) < 0.0001)
+            #expect(initial.isPartial == inflated)
+            #expect(initial.startedAt == (inflated ? observedAt : date("2026-11-25T09:00:00Z")))
+
+            store.record(snapshot(0.65, at: "2026-11-25T13:00:00Z"), calendar: calendar)
+            let restarted = WeeklyQuotaUsageStore(customFileURL: url)
+            let usage = try #require(restarted.usage(for: "Gemini Models", now: date("2026-11-25T13:00:00Z"), calendar: calendar))
+            #expect(abs(usage.usedPercent - (inflated ? 4 : 15)) < 0.0001)
         }
     }
 

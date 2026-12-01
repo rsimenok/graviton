@@ -6,7 +6,7 @@ public struct WeeklyQuotaUsage: Sendable {
     public let isPartial: Bool
 }
 
-/// Retains only today's observed weekly consumption, never a history of snapshots.
+/// Retains today's net weekly quota decrease, with a separate baseline for each confirmed cycle.
 public final class WeeklyQuotaUsageStore: @unchecked Sendable {
     public static let shared = WeeklyQuotaUsageStore()
 
@@ -25,7 +25,7 @@ public final class WeeklyQuotaUsageStore: @unchecked Sendable {
     }
 
     private struct State: Codable {
-        var version = 1
+        var version = 2
         var dayStart: Date
         var timeZoneID: String
         var observedAt: Date
@@ -41,7 +41,19 @@ public final class WeeklyQuotaUsageStore: @unchecked Sendable {
             .appendingPathComponent("Graviton", isDirectory: true)
             .appendingPathComponent("weekly_usage_today.json")
         if let data = try? Data(contentsOf: fileURL),
-           let saved = try? JSONDecoder().decode(State.self, from: data), saved.version == 1 {
+           var saved = try? JSONDecoder().decode(State.self, from: data), (1...2).contains(saved.version) {
+            if saved.version == 1 {
+                // Version 1 replaced the baseline on every increase and lost the original
+                // balance. Start ambiguous entries at their last observation rather than
+                // carry inflated consumption forward or invent an earlier balance.
+                for (id, var entry) in saved.groups where entry.isPartial {
+                    entry.startedAt = entry.observedAt
+                    entry.baselineRemaining = entry.remaining
+                    entry.consumedBeforeReset = 0
+                    saved.groups[id] = entry
+                }
+                saved.version = 2
+            }
             state = saved
         }
     }
@@ -97,11 +109,15 @@ public final class WeeklyQuotaUsageStore: @unchecked Sendable {
                     confirmedReset = false
                 }
 
-                if confirmedReset || bucket.remainingFraction > entry.remaining {
-                    // Preserve consumption already observed before a reset or correction.
+                if confirmedReset {
+                    // Only a confirmed weekly reset starts a new consumption segment.
                     entry.consumedBeforeReset = entry.consumed
-                    entry.baselineRemaining = confirmedReset ? 1 : bucket.remainingFraction
-                    entry.isPartial = entry.isPartial || !confirmedReset || entry.remaining > 0
+                    entry.baselineRemaining = 1
+                    entry.isPartial = entry.isPartial || entry.remaining > 0
+                } else if bucket.remainingFraction > entry.remaining {
+                    // Quota corrections or fluctuating readings must not double-count
+                    // the next decrease. Keep the cycle's original baseline.
+                    entry.isPartial = true
                 }
                 entry.remaining = bucket.remainingFraction
                 entry.observedAt = snapshot.fetchedAt
