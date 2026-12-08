@@ -98,6 +98,8 @@ public final class TrackerViewModel: ObservableObject {
     @Published public var isLaunchAtLoginEnabled: Bool = false
     @Published public var isLaunchAtLoginAvailable: Bool = false
     @Published public var launchAtLoginError: String? = nil
+    @Published public private(set) var isWeeklyResetNotificationsEnabled: Bool
+    @Published public private(set) var notificationAuthorizationState: NotificationAuthorizationState
 
     @Published public private(set) var currentMetrics = ComputedMetrics()
     @Published public private(set) var filteredSessions: [SessionSummary] = []
@@ -107,13 +109,25 @@ public final class TrackerViewModel: ObservableObject {
     private let unifiedScanner = UnifiedScanner.shared
     private let pricing: PricingSyncing
     private let watcher = FolderWatcher()
-    private let quotaService = QuotaService.shared
+    private let quotaService: QuotaFetching
+    private let weeklyResetStore: WeeklyQuotaResetStore
+    private let notificationManager: WeeklyResetNotificationManaging
+    private let userDefaults: UserDefaults
+    private let wakeRetryDelays: [TimeInterval]
+    private let wakeCoalesceInterval: TimeInterval
+    private let periodicResetCheckInterval: TimeInterval
     private let weeklyUsageStore: WeeklyQuotaUsageStore
     private let launchAtLoginManager: LaunchAtLoginManaging
 
     private var cancellables = Set<AnyCancellable>()
     private var lastComputedDayStart: Date = Calendar.current.startOfDay(for: Date())
     private var lastQuotaFetchDate: Date?
+    private var lastLiveQuotaFetchDate: Date?
+    private var lastPostResetCheckAttemptDate: Date = .distantPast
+    private var quotaFetchTask: Task<QuotaFetchOutcome, Never>?
+    private var wakeRetryTask: Task<Void, Never>?
+    private var lastWakeEventDate: Date?
+    private var pendingRefreshIncludesQuota = false
     private let quotaRefreshCooldown: TimeInterval = 60.0
     private var lastPricingAttemptDate: Date = .distantPast
     private let pricingAutoSyncInterval: TimeInterval = PricingService.defaultAutoSyncInterval
@@ -125,11 +139,27 @@ public final class TrackerViewModel: ObservableObject {
         startBackgroundServices: Bool = true,
         launchAtLoginManager: LaunchAtLoginManaging = LaunchAtLoginManager.shared,
         pricing: PricingSyncing = PricingService.shared,
-        weeklyUsageStore: WeeklyQuotaUsageStore = .shared
+        weeklyUsageStore: WeeklyQuotaUsageStore = .shared,
+        quotaService: QuotaFetching = QuotaService.shared,
+        weeklyResetStore: WeeklyQuotaResetStore = .shared,
+        notificationManager: WeeklyResetNotificationManaging = WeeklyResetNotificationManager.shared,
+        userDefaults: UserDefaults = .standard,
+        wakeRetryDelays: [TimeInterval] = [5, 15, 30],
+        wakeCoalesceInterval: TimeInterval = 2,
+        periodicResetCheckInterval: TimeInterval = 1800
     ) {
         self.launchAtLoginManager = launchAtLoginManager
         self.pricing = pricing
         self.weeklyUsageStore = weeklyUsageStore
+        self.quotaService = quotaService
+        self.weeklyResetStore = weeklyResetStore
+        self.notificationManager = notificationManager
+        self.userDefaults = userDefaults
+        self.wakeRetryDelays = wakeRetryDelays
+        self.wakeCoalesceInterval = wakeCoalesceInterval
+        self.periodicResetCheckInterval = periodicResetCheckInterval
+        self.isWeeklyResetNotificationsEnabled = userDefaults.object(forKey: "agy_weekly_reset_notifications_enabled") as? Bool ?? true
+        self.notificationAuthorizationState = notificationManager.isAvailable ? .notDetermined : .unavailable
         if let savedPeriod = UserDefaults.standard.string(forKey: "agy_selected_period") ?? UserDefaults.standard.string(forKey: "agv_selected_period"),
            let period = TimePeriod(rawValue: savedPeriod) {
             self.selectedPeriod = period
@@ -156,10 +186,15 @@ public final class TrackerViewModel: ObservableObject {
 
         guard startBackgroundServices else { return }
 
+        updateNotificationAuthorization(requestIfNeeded: isWeeklyResetNotificationsEnabled)
         refresh(forceQuota: true)
         startWatcher()
         setupLifecycleObservers()
         syncPricing(force: true)
+    }
+
+    deinit {
+        wakeRetryTask?.cancel()
     }
 
     private func setupLifecycleObservers() {
@@ -172,7 +207,7 @@ public final class TrackerViewModel: ObservableObject {
         let systemWoke = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .map { _ in () }
 
-        Publishers.Merge4(dayChanged, clockChanged, timeZoneChanged, systemWoke)
+        Publishers.Merge3(dayChanged, clockChanged, timeZoneChanged)
             .receive(on: RunLoop.main)
             .sink { [weak self] in
                 guard let self = self else { return }
@@ -181,19 +216,63 @@ public final class TrackerViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
-        // Periodic 60-second check to ensure menu bar metrics roll over at midnight
-        // and LiteLLM rates auto-sync every 24 hours even while idle.
-        Timer.publish(every: 60.0, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] now in
-                guard let self = self else { return }
-                if !Calendar.current.isDate(now, inSameDayAs: self.lastComputedDayStart) {
-                    self.recomputeMetrics(now: now)
-                    self.refresh()
-                }
-                self.syncPricing(now: now)
+        let screenWoke = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidWakeNotification)
+            .map { _ in () }
+        let unlocked = DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.screenIsUnlocked"))
+            .map { _ in () }
+        Publishers.Merge3(systemWoke, screenWoke, unlocked)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in
+                guard let self else { return }
+                self.recomputeMetrics()
+                self.refresh(includeQuota: false)
+                self.handleWakeOrUnlockEvent()
             }
             .store(in: &cancellables)
+
+        Timer.publish(every: 60, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] now in self?.handlePeriodicTick(now: now) }
+            .store(in: &cancellables)
+    }
+
+    public func handlePeriodicTick(now: Date = Date()) {
+        if !Calendar.current.isDate(now, inSameDayAs: lastComputedDayStart) {
+            recomputeMetrics(now: now)
+            refresh(includeQuota: false)
+        }
+        syncPricing(now: now)
+        guard !isFetchingQuota else { return }
+        if let resetTime = weeklyResetStore.earliestKnownResetTime(), now >= resetTime.addingTimeInterval(60) {
+            // Late backend metadata must not turn the minute timer into a retry storm.
+            guard now.timeIntervalSince(lastPostResetCheckAttemptDate) >= 300 else { return }
+            lastPostResetCheckAttemptDate = now
+            _ = startQuotaFetch(force: true, now: now)
+        } else if isWeeklyResetNotificationsEnabled,
+                  now.timeIntervalSince(max(lastLiveQuotaFetchDate ?? .distantPast, lastQuotaFetchDate ?? .distantPast)) >= periodicResetCheckInterval {
+            _ = startQuotaFetch(force: true, now: now)
+        }
+    }
+
+    public func handleWakeOrUnlockEvent(now: Date = Date()) {
+        if let lastWakeEventDate, (0..<wakeCoalesceInterval).contains(now.timeIntervalSince(lastWakeEventDate)) { return }
+        lastWakeEventDate = now
+        wakeRetryTask?.cancel()
+        let delays = [0] + wakeRetryDelays
+        wakeRetryTask = Task { [weak self] in
+            // A wake must not be lost behind a popover/watcher request already in progress.
+            if let existing = self?.quotaFetchTask { _ = await existing.value }
+            for delay in delays {
+                if delay > 0 {
+                    do { try await Task.sleep(for: .seconds(delay)) }
+                    catch { return }
+                }
+                guard !Task.isCancelled else { return }
+                guard let fetch = self?.startQuotaFetch(force: true) else { return }
+                let outcome = await fetch.value
+                if outcome.isLive { return }
+            }
+        }
     }
 
     /// Triggered when the MenuBarExtra popup window opens or becomes key.
@@ -224,17 +303,18 @@ public final class TrackerViewModel: ObservableObject {
         }
     }
 
-    public func refresh(forceQuota: Bool = false) {
+    public func refresh(forceQuota: Bool = false, includeQuota: Bool = true) {
         let now = Date()
         if !Calendar.current.isDate(now, inSameDayAs: lastComputedDayStart) {
             recomputeMetrics(now: now)
         }
 
-        refreshQuota(force: forceQuota)
+        if includeQuota { refreshQuota(force: forceQuota) }
         syncPricing(now: now)
 
         guard !isScanning else {
             pendingRefresh = true
+            pendingRefreshIncludesQuota = pendingRefreshIncludesQuota || includeQuota
             return
         }
         isScanning = true
@@ -252,7 +332,9 @@ public final class TrackerViewModel: ObservableObject {
                 self.isScanning = false
                 if self.pendingRefresh {
                     self.pendingRefresh = false
-                    self.refresh()
+                    let includeQuota = self.pendingRefreshIncludesQuota
+                    self.pendingRefreshIncludesQuota = false
+                    self.refresh(includeQuota: includeQuota)
                 }
             }
         }
@@ -285,23 +367,54 @@ public final class TrackerViewModel: ObservableObject {
     }
 
     public func refreshQuota(force: Bool = false) {
-        guard !isFetchingQuota else { return }
-        let now = Date()
-        if !force, let lastFetch = lastQuotaFetchDate, now.timeIntervalSince(lastFetch) < quotaRefreshCooldown {
-            return
-        }
+        _ = startQuotaFetch(force: force)
+    }
+
+    private func startQuotaFetch(force: Bool, now: Date = Date()) -> Task<QuotaFetchOutcome, Never>? {
+        if let quotaFetchTask { return quotaFetchTask }
+        if !force, let lastFetch = lastQuotaFetchDate, now.timeIntervalSince(lastFetch) < quotaRefreshCooldown { return nil }
         isFetchingQuota = true
         lastQuotaFetchDate = now
-
-        Task { [weak self] in
-            guard let self = self else { return }
-            let snapshot = await self.quotaService.fetchLiveQuota()
-            await MainActor.run {
-                self.quotaSnapshot = snapshot
-                self.isFetchingQuota = false
-                self.recomputeMetrics()
+        let task = Task { [weak self, quotaService] in
+            let outcome = await quotaService.fetchLiveQuotaOutcome()
+            guard let self else { return outcome }
+            self.quotaSnapshot = outcome.snapshot
+            if outcome.isLive, let snapshot = outcome.snapshot {
+                self.lastLiveQuotaFetchDate = now
+                let events = self.weeklyResetStore.evaluate(snapshot)
+                if self.isWeeklyResetNotificationsEnabled && !events.isEmpty {
+                    await self.notificationManager.deliverResetNotification(for: events)
+                }
             }
+            self.recomputeMetrics()
+            self.isFetchingQuota = false
+            self.quotaFetchTask = nil
+            return outcome
         }
+        quotaFetchTask = task
+        return task
+    }
+
+    public func setWeeklyResetNotifications(enabled: Bool) {
+        isWeeklyResetNotificationsEnabled = enabled
+        userDefaults.set(enabled, forKey: "agy_weekly_reset_notifications_enabled")
+        updateNotificationAuthorization(requestIfNeeded: enabled)
+    }
+
+    public func refreshNotificationAuthorizationStatus() {
+        updateNotificationAuthorization(requestIfNeeded: false)
+    }
+
+    private func updateNotificationAuthorization(requestIfNeeded: Bool) {
+        Task { [weak self, notificationManager] in
+            let state = requestIfNeeded ? await notificationManager.requestAuthorizationIfNeeded()
+                : await notificationManager.authorizationState()
+            self?.notificationAuthorizationState = state
+        }
+    }
+
+    public func openNotificationSettings() {
+        notificationManager.openSystemNotificationSettings()
     }
 
     private func triggerPulse() {
