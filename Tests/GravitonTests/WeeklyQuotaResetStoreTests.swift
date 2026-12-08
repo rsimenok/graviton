@@ -1,3 +1,11 @@
+//
+//  WeeklyQuotaResetStoreTests.swift
+//  Graviton
+//
+//  Created by Roman Simenok on 09.12.2026.
+//  Copyright © 2026 Roman Simenok. All rights reserved.
+//
+
 import Foundation
 import Testing
 @testable import Graviton
@@ -112,6 +120,63 @@ struct WeeklyQuotaResetStoreTests {
             #expect(store.earliestKnownResetTime() == nil)
         }
     }
+    @Test(arguments: [false, true])
+    func expiredCycleEchoDoesNotRepeatConfirmedReset(_ idle: Bool) {
+        withFile { url in
+            let store = WeeklyQuotaResetStore(customFileURL: url)
+            _ = store.evaluate(snapshot(reset.addingTimeInterval(-60), 0.4, reset))
+            let next = idle ? nil : reset.addingTimeInterval(week)
+            #expect(store.evaluate(snapshot(reset.addingTimeInterval(60), idle ? 1 : 0.9, next)).count == 1)
+            #expect(store.evaluate(snapshot(reset.addingTimeInterval(120), 0.4, reset)).isEmpty)
+            #expect(store.earliestKnownResetTime() == next)
+            #expect(store.evaluate(snapshot(reset.addingTimeInterval(180), idle ? 1 : 0.9, next)).isEmpty)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func earlyResetDoesNotRepeatWhenPreviousFutureCycleIsEchoed(_ idle: Bool) {
+        withFile { url in
+            let store = WeeklyQuotaResetStore(customFileURL: url)
+            let at = reset.addingTimeInterval(-86400)
+            _ = store.evaluate(snapshot(at, 0.4, reset))
+            let next = idle ? nil : reset.addingTimeInterval(week)
+            #expect(store.evaluate(snapshot(at.addingTimeInterval(60), idle ? 1 : 0.9, next)).count == 1)
+            #expect(store.evaluate(snapshot(at.addingTimeInterval(120), 0.4, reset)).isEmpty)
+            #expect(store.evaluate(snapshot(at.addingTimeInterval(180), idle ? 1 : 0.9, next)).isEmpty)
+        }
+    }
+
+    @Test func silentBaselineSurvivesRestartAndDelayedMetadata() {
+        withFile { url in
+            let store = WeeklyQuotaResetStore(customFileURL: url)
+            _ = store.evaluate(snapshot(reset.addingTimeInterval(-60), 0.4, reset))
+            store.beginSilentBaseline()
+            let reloaded = WeeklyQuotaResetStore(customFileURL: url)
+            #expect(reloaded.evaluate(snapshot(reset.addingTimeInterval(60), 0.4, reset)).isEmpty)
+            #expect(WeeklyQuotaResetStore(customFileURL: url).evaluate(snapshot(reset.addingTimeInterval(120), 1, nil)).isEmpty)
+            let next = WeeklyQuotaResetStore(customFileURL: url)
+            #expect(next.evaluate(snapshot(reset.addingTimeInterval(180), 0.95, reset.addingTimeInterval(week))).isEmpty)
+            #expect(next.evaluate(snapshot(reset.addingTimeInterval(week + 60), 1, nil)).count == 1)
+        }
+    }
+
+    @Test func retiredGroupsKeepHistoryWithoutSchedulingExpiredChecks() {
+        withFile { url in
+            let store = WeeklyQuotaResetStore(customFileURL: url)
+            _ = store.evaluate(snapshot(reset.addingTimeInterval(-60), 0.4, reset, names: ["Gemini Models", "Gemini 4 Argon"]))
+            let next = reset.addingTimeInterval(week)
+            _ = store.evaluate(snapshot(reset.addingTimeInterval(60), 0.9, next))
+            #expect(store.earliestKnownResetTime() == next)
+            let reloaded = WeeklyQuotaResetStore(customFileURL: url)
+            #expect(reloaded.earliestKnownResetTime() == next)
+            // An out-of-order response containing only the retired group cannot restore scheduling.
+            _ = reloaded.evaluate(snapshot(reset.addingTimeInterval(-30), 0.4, reset, names: ["Gemini 4 Argon"]))
+            #expect(reloaded.earliestKnownResetTime() == next)
+            #expect(reloaded.evaluate(snapshot(reset.addingTimeInterval(120), 1, nil, names: ["Gemini 4 Argon"])).map(\.groupName) == ["Gemini 4 Argon"])
+            #expect(reloaded.earliestKnownResetTime() == nil)
+        }
+    }
+
     @Test func fiveHourBucketsAndMissingWeeklyMetadataDoNotInventResets() {
         withFile { url in
             let store = WeeklyQuotaResetStore(customFileURL: url)

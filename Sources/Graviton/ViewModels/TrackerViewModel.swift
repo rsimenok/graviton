@@ -396,6 +396,7 @@ public final class TrackerViewModel: ObservableObject {
     }
 
     public func setWeeklyResetNotifications(enabled: Bool) {
+        if enabled && !isWeeklyResetNotificationsEnabled { weeklyResetStore.beginSilentBaseline() }
         isWeeklyResetNotificationsEnabled = enabled
         userDefaults.set(enabled, forKey: "agy_weekly_reset_notifications_enabled")
         updateNotificationAuthorization(requestIfNeeded: enabled)

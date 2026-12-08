@@ -1,3 +1,11 @@
+//
+//  TrackerViewModelWeeklyResetTests.swift
+//  Graviton
+//
+//  Created by Roman Simenok on 09.12.2026.
+//  Copyright © 2026 Roman Simenok. All rights reserved.
+//
+
 import Foundation
 import Testing
 @testable import Graviton
@@ -153,6 +161,32 @@ struct TrackerViewModelWeeklyResetTests {
         f.fetcher.enqueue(snapshot(now.addingTimeInterval(1), fraction: 0.95, reset: now.addingTimeInterval(7 * 86400)))
         try await fetch(vm)
         #expect(f.manager.deliveredEventBatches.isEmpty)
+        f.fetcher.enqueue(snapshot(now.addingTimeInterval(8 * 86400), fraction: 1, reset: nil))
+        try await fetch(vm)
+        #expect(f.manager.deliveredEventBatches.count == 1)
+    }
+
+    @Test func reenableAfterOfflineResetWaitsThroughCacheAndDelayedMetadata() async throws {
+        let f = Fixture()
+        let vm = f.model()
+        let now = Date()
+        let expired = now.addingTimeInterval(-60)
+        f.fetcher.enqueue(snapshot(now.addingTimeInterval(-120), fraction: 0.4, reset: expired))
+        try await fetch(vm)
+        vm.setWeeklyResetNotifications(enabled: false)
+        // No successful live response while disabled: Wi-Fi was down across reset.
+        f.fetcher.enqueue(nil, live: false)
+        try await fetch(vm)
+        vm.setWeeklyResetNotifications(enabled: true)
+        f.fetcher.enqueue(snapshot(now, fraction: 1, reset: nil), live: false)
+        try await fetch(vm)
+        f.fetcher.enqueue(snapshot(now.addingTimeInterval(1), fraction: 0.4, reset: expired))
+        try await fetch(vm)
+        f.fetcher.enqueue(snapshot(now.addingTimeInterval(2), fraction: 1, reset: nil))
+        try await fetch(vm)
+        #expect(f.manager.deliveredEventBatches.isEmpty)
+        f.fetcher.enqueue(snapshot(now.addingTimeInterval(3), fraction: 0.95, reset: now.addingTimeInterval(7 * 86400)))
+        try await fetch(vm)
         f.fetcher.enqueue(snapshot(now.addingTimeInterval(8 * 86400), fraction: 1, reset: nil))
         try await fetch(vm)
         #expect(f.manager.deliveredEventBatches.count == 1)

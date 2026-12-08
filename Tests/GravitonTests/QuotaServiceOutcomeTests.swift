@@ -1,3 +1,11 @@
+//
+//  QuotaServiceOutcomeTests.swift
+//  Graviton
+//
+//  Created by Roman Simenok on 09.12.2026.
+//  Copyright © 2026 Roman Simenok. All rights reserved.
+//
+
 import Foundation
 import Testing
 @testable import Graviton

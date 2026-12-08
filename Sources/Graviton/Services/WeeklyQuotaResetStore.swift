@@ -1,3 +1,11 @@
+//
+//  WeeklyQuotaResetStore.swift
+//  Graviton
+//
+//  Created by Roman Simenok on 09.12.2026.
+//  Copyright © 2026 Roman Simenok. All rights reserved.
+//
+
 import Foundation
 
 public struct WeeklyResetEvent: Equatable, Sendable {
@@ -18,10 +26,14 @@ public final class WeeklyQuotaResetStore: @unchecked Sendable {
         var lastKnownResetTime: Date?
         var isIdleFull: Bool
         var lastRemainingFraction: Double
+        var silentBaselinePending: Bool?
+        var lastConsumedResetTime: Date?
     }
     private struct State: Codable {
         var version = 1
         var groups: [String: GroupState] = [:]
+        var scheduledGroupIDs: Set<String>?
+        var latestSnapshotAt: Date?
     }
     private let lock = NSLock()
     private let fileURL: URL
@@ -49,12 +61,28 @@ public final class WeeklyQuotaResetStore: @unchecked Sendable {
         guard Set(snapshot.groups.map(\.id)).count == snapshot.groups.count else { return [] }
         var events: [WeeklyResetEvent] = []
         var changed = false
+        if snapshot.fetchedAt > (state.latestSnapshotAt ?? state.groups.values.map(\.lastObservedAt).max() ?? .distantPast) {
+            state.scheduledGroupIDs = Set(snapshot.groups.filter { $0.weeklyBucket != nil }.map(\.id))
+            state.latestSnapshotAt = snapshot.fetchedAt
+            changed = true
+        }
         for group in snapshot.groups {
             guard let bucket = group.weeklyBucket else { continue }
             let previous = state.groups[group.id]
             if let previous, snapshot.fetchedAt <= previous.lastObservedAt { continue }
             let nextReset = Self.isPlaceholderResetTime(bucket.resetTime) ? nil : bucket.resetTime
             let idleFull = nextReset == nil && bucket.remainingFraction >= Self.fullRemainingThreshold
+            // A fresh CLI response can echo a consumed cycle, including a future timer
+            // after an early reset. Never leave a confirmed idle/new cycle for that echo.
+            if var previous, let nextReset,
+               (previous.lastConsumedResetTime.map { nextReset <= $0 } ?? false)
+                || (nextReset <= snapshot.fetchedAt
+                    && (previous.isIdleFull || previous.lastKnownResetTime.map { $0 > nextReset } == true)) {
+                previous.lastObservedAt = snapshot.fetchedAt
+                state.groups[group.id] = previous
+                changed = true
+                continue
+            }
             var didReset = false
             if let previous, !previous.isIdleFull, let prevReset = previous.lastKnownResetTime {
                 if prevReset <= snapshot.fetchedAt {
@@ -75,29 +103,45 @@ public final class WeeklyQuotaResetStore: @unchecked Sendable {
                 lastObservedAt: snapshot.fetchedAt,
                 lastKnownResetTime: idleFull ? nil : knownReset,
                 isIdleFull: idleFull,
-                lastRemainingFraction: bucket.remainingFraction
+                lastRemainingFraction: bucket.remainingFraction,
+                silentBaselinePending: previous?.silentBaselinePending == true
+                    && !idleFull && !(nextReset.map { $0 > snapshot.fetchedAt } ?? false),
+                lastConsumedResetTime: didReset ? previous?.lastKnownResetTime : previous?.lastConsumedResetTime
             )
             changed = true
-            if didReset {
+            if didReset && previous?.silentBaselinePending != true {
                 events.append(WeeklyResetEvent(groupID: group.id, groupName: group.name,
                                                remainingFraction: bucket.remainingFraction, resetTime: nextReset))
             }
         }
-        if changed {
-            do {
-                try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try JSONEncoder().encode(state).write(to: fileURL, options: .atomic)
-            } catch {
-                // Keep the in-memory baseline if disk is temporarily unavailable.
-                NSLog("Weekly quota reset state could not be saved: %@", error.localizedDescription)
-            }
-        }
+        if changed { saveState() }
         return events
+    }
+
+    /// Re-enabling alerts starts with a fresh baseline, including after an offline reset.
+    /// Expired backend echoes cannot resolve it; wait for an idle or active current cycle.
+    public func beginSilentBaseline() {
+        lock.lock()
+        defer { lock.unlock() }
+        for id in Array(state.groups.keys) { state.groups[id]?.silentBaselinePending = true }
+        saveState()
+    }
+
+    // Call with lock held.
+    private func saveState() {
+        do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(state).write(to: fileURL, options: .atomic)
+        } catch {
+            NSLog("Weekly quota reset state could not be saved: %@", error.localizedDescription)
+        }
     }
 
     public func earliestKnownResetTime() -> Date? {
         lock.lock()
         defer { lock.unlock() }
-        return state.groups.values.filter { !$0.isIdleFull }.compactMap(\.lastKnownResetTime).min()
+        return state.groups.filter { id, group in
+            !group.isIdleFull && (state.scheduledGroupIDs?.contains(id) ?? true)
+        }.compactMap { $0.value.lastKnownResetTime }.min()
     }
 }
