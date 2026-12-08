@@ -1,13 +1,29 @@
 import Foundation
 import SwiftUI
 
-public final class QuotaService: @unchecked Sendable {
+public struct QuotaFetchOutcome: Sendable {
+    public let snapshot: QuotaSnapshot?
+    public let isLive: Bool
+
+    public init(snapshot: QuotaSnapshot?, isLive: Bool) {
+        self.snapshot = snapshot
+        self.isLive = isLive
+    }
+}
+
+public protocol QuotaFetching: Sendable {
+    var currentSnapshot: QuotaSnapshot? { get }
+    func fetchLiveQuotaOutcome() async -> QuotaFetchOutcome
+}
+
+public final class QuotaService: QuotaFetching, @unchecked Sendable {
     public static let shared = QuotaService()
 
     private let cacheKey = "agy_cached_quota_json"
     private let cacheDateKey = "agy_cached_quota_timestamp"
     private let usageStore: WeeklyQuotaUsageStore
     private let defaults: UserDefaults
+    private let agyBinaryPathOverride: String?
 
     private let lock = NSLock()
     private var _currentSnapshot: QuotaSnapshot?
@@ -25,7 +41,8 @@ public final class QuotaService: @unchecked Sendable {
         }
     }
 
-    public init(usageStore: WeeklyQuotaUsageStore = .shared, defaults: UserDefaults = .standard) {
+    public init(usageStore: WeeklyQuotaUsageStore = .shared, defaults: UserDefaults = .standard, agyBinaryPathOverride: String? = nil) {
+        self.agyBinaryPathOverride = agyBinaryPathOverride
         self.usageStore = usageStore
         self.defaults = defaults
         self._currentSnapshot = loadCachedSnapshot()
@@ -33,6 +50,7 @@ public final class QuotaService: @unchecked Sendable {
 
     /// Discovers candidate path for `agy` CLI
     public func resolveAgyBinaryPath() -> String? {
+        if let override = agyBinaryPathOverride { return override.isEmpty ? nil : override }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let candidates = [
             "/opt/homebrew/bin/agy",
@@ -63,15 +81,19 @@ public final class QuotaService: @unchecked Sendable {
 
     /// Asynchronously fetches live quota from `agy --print /usage --output-format json`
     public func fetchLiveQuota() async -> QuotaSnapshot? {
+        await fetchLiveQuotaOutcome().snapshot
+    }
+
+    public func fetchLiveQuotaOutcome() async -> QuotaFetchOutcome {
         guard let agyPath = resolveAgyBinaryPath() else {
             // Cannot locate agy binary; fallback to cached
-            return currentSnapshot
+            return QuotaFetchOutcome(snapshot: currentSnapshot, isLive: false)
         }
 
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else {
-                    continuation.resume(returning: nil)
+                    continuation.resume(returning: QuotaFetchOutcome(snapshot: nil, isLive: false))
                     return
                 }
 
@@ -95,23 +117,23 @@ public final class QuotaService: @unchecked Sendable {
 
                     if process.isRunning {
                         process.terminate()
-                        continuation.resume(returning: self.currentSnapshot)
+                        continuation.resume(returning: QuotaFetchOutcome(snapshot: self.currentSnapshot, isLive: false))
                         return
                     }
 
                     let data = outPipe.fileHandleForReading.readDataToEndOfFile()
                     guard process.terminationStatus == 0, !data.isEmpty else {
-                        continuation.resume(returning: self.currentSnapshot)
+                        continuation.resume(returning: QuotaFetchOutcome(snapshot: self.currentSnapshot, isLive: false))
                         return
                     }
 
                     if let snapshot = try? self.acceptLiveQuota(data: data) {
-                        continuation.resume(returning: snapshot)
+                        continuation.resume(returning: QuotaFetchOutcome(snapshot: snapshot, isLive: true))
                     } else {
-                        continuation.resume(returning: self.currentSnapshot)
+                        continuation.resume(returning: QuotaFetchOutcome(snapshot: self.currentSnapshot, isLive: false))
                     }
                 } catch {
-                    continuation.resume(returning: self.currentSnapshot)
+                    continuation.resume(returning: QuotaFetchOutcome(snapshot: self.currentSnapshot, isLive: false))
                 }
             }
         }
