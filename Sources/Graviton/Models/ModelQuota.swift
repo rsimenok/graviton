@@ -111,10 +111,7 @@ public struct QuotaGroup: Identifiable, Sendable, Codable {
             return lower.contains("argon") || lower.contains("g1-pro")
         }
         if groupLower.contains("gemini") {
-            if lower.contains("argon") || lower.contains("g1-pro") {
-                return false
-            }
-            return lower.contains("gemini") || lower.contains("neon") || lower.contains("hydrogen") || lower.contains("orchestrator")
+            return ["gemini", "neon", "argon", "g1-pro", "carbon", "hydrogen", "orchestrator"].contains(where: lower.contains)
         }
         if groupLower.contains("claude") || groupLower.contains("gpt") {
             return lower.contains("claude") || lower.contains("sonnet") || lower.contains("opus") || lower.contains("haiku") || lower.contains("gpt") || lower.contains("openai")
@@ -168,7 +165,8 @@ public struct QuotaSnapshot: Sendable, Codable {
     }
 
     public func group(for modelName: String) -> QuotaGroup? {
-        groups.first(where: { $0.matches(modelName: modelName) })
+        groups.first(where: { $0.name.lowercased().contains("argon") && $0.matches(modelName: modelName) })
+            ?? groups.first(where: { $0.matches(modelName: modelName) })
     }
 
     public var allBuckets: [QuotaBucket] {

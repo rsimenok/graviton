@@ -714,6 +714,20 @@ struct GravitonTests {
         #expect(claudeGroup.shortLabel == "Claude")
     }
 
+    @Test("QuotaSnapshot falls back to Gemini Models for Argon and Carbon when no Argon group exists")
+    func testQuotaSnapshotFallbackWithoutArgonGroup() {
+        let gemini = QuotaGroup(name: "Gemini Models", buckets: [])
+        let claude = QuotaGroup(name: "Claude and GPT models", buckets: [])
+        let snapshot = QuotaSnapshot(groups: [gemini, claude])
+        for model in ["Orchestrator (Argon)", "Gemini 4 Argon", "gemini-pro-orchestrator-g1-pro", "Gemini 4 Carbon", "Orchestrator (Carbon)"] {
+            #expect(snapshot.group(for: model)?.name == "Gemini Models")
+        }
+        #expect(snapshot.group(for: "Claude Opus 5.5")?.name == "Claude and GPT models")
+        let legacy = QuotaSnapshot(groups: [gemini, QuotaGroup(name: "Gemini 4 Argon", buckets: []), claude])
+        #expect(legacy.group(for: "gemini-pro-orchestrator-g1-pro")?.name == "Gemini 4 Argon")
+        #expect(legacy.group(for: "Orchestrator (Carbon)")?.name == "Gemini Models")
+    }
+
     @Test("PricingService prioritizes synced LiteLLM prefixed entries over built-in defaults")
     func testLiteLLMPrefixedRateOverridesBuiltInDefaults() throws {
         let pricing = PricingService(loadCache: false)
