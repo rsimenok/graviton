@@ -126,6 +126,7 @@ public final class TrackerViewModel: ObservableObject {
     private var lastQuotaFetchDate: Date?
     private var lastLiveQuotaFetchDate: Date?
     private var lastPostResetCheckAttemptDates: [QuotaResetWindow: Date] = [:]
+    private var resetNotificationPreferenceGenerations: [QuotaResetWindow: UInt] = [:]
     private var quotaFetchTask: Task<QuotaFetchOutcome, Never>?
     private var wakeRetryTask: Task<Void, Never>?
     private var lastWakeEventDate: Date?
@@ -397,11 +398,14 @@ public final class TrackerViewModel: ObservableObject {
                 self.lastLiveQuotaFetchDate = now
                 let weeklyEvents = self.weeklyResetStore.evaluate(snapshot)
                 let fiveHourEvents = self.fiveHourResetStore.evaluate(snapshot)
-                if self.isWeeklyResetNotificationsEnabled && !weeklyEvents.isEmpty {
-                    await self.notificationManager.deliverResetNotification(for: weeklyEvents, window: .weekly)
-                }
-                if self.isFiveHourResetNotificationsEnabled && !fiveHourEvents.isEmpty {
-                    await self.notificationManager.deliverResetNotification(for: fiveHourEvents, window: .fiveHour)
+                let preferenceGenerations = self.resetNotificationPreferenceGenerations
+                for (window, events) in [(QuotaResetWindow.weekly, weeklyEvents), (.fiveHour, fiveHourEvents)] {
+                    let enabled = window == .weekly ? self.isWeeklyResetNotificationsEnabled : self.isFiveHourResetNotificationsEnabled
+                    // Another window's async delivery can overlap a Settings toggle. A
+                    // pending event belongs to the preference that accepted its observation.
+                    guard enabled, !events.isEmpty,
+                          preferenceGenerations[window, default: 0] == self.resetNotificationPreferenceGenerations[window, default: 0] else { continue }
+                    await self.notificationManager.deliverResetNotification(for: events, window: window)
                 }
             }
             self.recomputeMetrics()
@@ -414,6 +418,7 @@ public final class TrackerViewModel: ObservableObject {
     }
 
     public func setWeeklyResetNotifications(enabled: Bool) {
+        if enabled != isWeeklyResetNotificationsEnabled { resetNotificationPreferenceGenerations[.weekly, default: 0] += 1 }
         if enabled && !isWeeklyResetNotificationsEnabled { weeklyResetStore.beginSilentBaseline() }
         isWeeklyResetNotificationsEnabled = enabled
         userDefaults.set(enabled, forKey: "agy_weekly_reset_notifications_enabled")
@@ -421,6 +426,7 @@ public final class TrackerViewModel: ObservableObject {
     }
 
     public func setFiveHourResetNotifications(enabled: Bool) {
+        if enabled != isFiveHourResetNotificationsEnabled { resetNotificationPreferenceGenerations[.fiveHour, default: 0] += 1 }
         if enabled && !isFiveHourResetNotificationsEnabled { fiveHourResetStore.beginSilentBaseline() }
         isFiveHourResetNotificationsEnabled = enabled
         userDefaults.set(enabled, forKey: "agy_five_hour_reset_notifications_enabled")
