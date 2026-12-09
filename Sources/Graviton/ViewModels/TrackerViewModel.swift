@@ -99,6 +99,7 @@ public final class TrackerViewModel: ObservableObject {
     @Published public var isLaunchAtLoginAvailable: Bool = false
     @Published public var launchAtLoginError: String? = nil
     @Published public private(set) var isWeeklyResetNotificationsEnabled: Bool
+    @Published public private(set) var isFiveHourResetNotificationsEnabled: Bool
     @Published public private(set) var notificationAuthorizationState: NotificationAuthorizationState
 
     @Published public private(set) var currentMetrics = ComputedMetrics()
@@ -110,8 +111,9 @@ public final class TrackerViewModel: ObservableObject {
     private let pricing: PricingSyncing
     private let watcher = FolderWatcher()
     private let quotaService: QuotaFetching
-    private let weeklyResetStore: WeeklyQuotaResetStore
-    private let notificationManager: WeeklyResetNotificationManaging
+    private let weeklyResetStore: QuotaResetStore
+    private let fiveHourResetStore: QuotaResetStore
+    private let notificationManager: QuotaResetNotificationManaging
     private let userDefaults: UserDefaults
     private let wakeRetryDelays: [TimeInterval]
     private let wakeCoalesceInterval: TimeInterval
@@ -123,7 +125,7 @@ public final class TrackerViewModel: ObservableObject {
     private var lastComputedDayStart: Date = Calendar.current.startOfDay(for: Date())
     private var lastQuotaFetchDate: Date?
     private var lastLiveQuotaFetchDate: Date?
-    private var lastPostResetCheckAttemptDate: Date = .distantPast
+    private var lastPostResetCheckAttemptDates: [QuotaResetWindow: Date] = [:]
     private var quotaFetchTask: Task<QuotaFetchOutcome, Never>?
     private var wakeRetryTask: Task<Void, Never>?
     private var lastWakeEventDate: Date?
@@ -141,8 +143,9 @@ public final class TrackerViewModel: ObservableObject {
         pricing: PricingSyncing = PricingService.shared,
         weeklyUsageStore: WeeklyQuotaUsageStore = .shared,
         quotaService: QuotaFetching = QuotaService.shared,
-        weeklyResetStore: WeeklyQuotaResetStore = .shared,
-        notificationManager: WeeklyResetNotificationManaging = WeeklyResetNotificationManager.shared,
+        weeklyResetStore: QuotaResetStore = .shared,
+        notificationManager: QuotaResetNotificationManaging = QuotaResetNotificationManager.shared,
+        fiveHourResetStore: QuotaResetStore = .fiveHour,
         userDefaults: UserDefaults = .standard,
         wakeRetryDelays: [TimeInterval] = [5, 15, 30],
         wakeCoalesceInterval: TimeInterval = 2,
@@ -153,12 +156,14 @@ public final class TrackerViewModel: ObservableObject {
         self.weeklyUsageStore = weeklyUsageStore
         self.quotaService = quotaService
         self.weeklyResetStore = weeklyResetStore
+        self.fiveHourResetStore = fiveHourResetStore
         self.notificationManager = notificationManager
         self.userDefaults = userDefaults
         self.wakeRetryDelays = wakeRetryDelays
         self.wakeCoalesceInterval = wakeCoalesceInterval
         self.periodicResetCheckInterval = periodicResetCheckInterval
         self.isWeeklyResetNotificationsEnabled = userDefaults.object(forKey: "agy_weekly_reset_notifications_enabled") as? Bool ?? true
+        self.isFiveHourResetNotificationsEnabled = userDefaults.object(forKey: "agy_five_hour_reset_notifications_enabled") as? Bool ?? true
         self.notificationAuthorizationState = notificationManager.isAvailable ? .notDetermined : .unavailable
         if let savedPeriod = UserDefaults.standard.string(forKey: "agy_selected_period") ?? UserDefaults.standard.string(forKey: "agv_selected_period"),
            let period = TimePeriod(rawValue: savedPeriod) {
@@ -186,7 +191,7 @@ public final class TrackerViewModel: ObservableObject {
 
         guard startBackgroundServices else { return }
 
-        updateNotificationAuthorization(requestIfNeeded: isWeeklyResetNotificationsEnabled)
+        updateNotificationAuthorization(requestIfNeeded: isWeeklyResetNotificationsEnabled || isFiveHourResetNotificationsEnabled)
         refresh(forceQuota: true)
         startWatcher()
         setupLifecycleObservers()
@@ -243,12 +248,21 @@ public final class TrackerViewModel: ObservableObject {
         }
         syncPricing(now: now)
         guard !isFetchingQuota else { return }
-        if let resetTime = weeklyResetStore.earliestKnownResetTime(), now >= resetTime.addingTimeInterval(60) {
-            // Late backend metadata must not turn the minute timer into a retry storm.
-            guard now.timeIntervalSince(lastPostResetCheckAttemptDate) >= 300 else { return }
-            lastPostResetCheckAttemptDate = now
+        let enabledStores: [(window: QuotaResetWindow, store: QuotaResetStore)] = [
+            (window: .weekly, store: weeklyResetStore),
+            (window: .fiveHour, store: fiveHourResetStore)
+        ].filter { $0.window == .weekly ? isWeeklyResetNotificationsEnabled : isFiveHourResetNotificationsEnabled }
+        let expiredStores = enabledStores.filter {
+            guard let resetTime = $0.store.earliestKnownResetTime() else { return false }
+            return now >= resetTime.addingTimeInterval(60)
+        }
+        let dueStores = expiredStores.filter {
+            now.timeIntervalSince(lastPostResetCheckAttemptDates[$0.window] ?? .distantPast) >= 300
+        }
+        if !dueStores.isEmpty {
+            for entry in dueStores { lastPostResetCheckAttemptDates[entry.window] = now }
             _ = startQuotaFetch(force: true, now: now)
-        } else if isWeeklyResetNotificationsEnabled,
+        } else if expiredStores.isEmpty, !enabledStores.isEmpty,
                   now.timeIntervalSince(max(lastLiveQuotaFetchDate ?? .distantPast, lastQuotaFetchDate ?? .distantPast)) >= periodicResetCheckInterval {
             _ = startQuotaFetch(force: true, now: now)
         }
@@ -381,9 +395,13 @@ public final class TrackerViewModel: ObservableObject {
             self.quotaSnapshot = outcome.snapshot
             if outcome.isLive, let snapshot = outcome.snapshot {
                 self.lastLiveQuotaFetchDate = now
-                let events = self.weeklyResetStore.evaluate(snapshot)
-                if self.isWeeklyResetNotificationsEnabled && !events.isEmpty {
-                    await self.notificationManager.deliverResetNotification(for: events)
+                let weeklyEvents = self.weeklyResetStore.evaluate(snapshot)
+                let fiveHourEvents = self.fiveHourResetStore.evaluate(snapshot)
+                if self.isWeeklyResetNotificationsEnabled && !weeklyEvents.isEmpty {
+                    await self.notificationManager.deliverResetNotification(for: weeklyEvents, window: .weekly)
+                }
+                if self.isFiveHourResetNotificationsEnabled && !fiveHourEvents.isEmpty {
+                    await self.notificationManager.deliverResetNotification(for: fiveHourEvents, window: .fiveHour)
                 }
             }
             self.recomputeMetrics()
@@ -399,6 +417,13 @@ public final class TrackerViewModel: ObservableObject {
         if enabled && !isWeeklyResetNotificationsEnabled { weeklyResetStore.beginSilentBaseline() }
         isWeeklyResetNotificationsEnabled = enabled
         userDefaults.set(enabled, forKey: "agy_weekly_reset_notifications_enabled")
+        updateNotificationAuthorization(requestIfNeeded: enabled)
+    }
+
+    public func setFiveHourResetNotifications(enabled: Bool) {
+        if enabled && !isFiveHourResetNotificationsEnabled { fiveHourResetStore.beginSilentBaseline() }
+        isFiveHourResetNotificationsEnabled = enabled
+        userDefaults.set(enabled, forKey: "agy_five_hour_reset_notifications_enabled")
         updateNotificationAuthorization(requestIfNeeded: enabled)
     }
 

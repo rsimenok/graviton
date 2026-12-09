@@ -38,7 +38,7 @@ final class MockWeeklyResetNotificationManager: WeeklyResetNotificationManaging,
     func openSystemNotificationSettings() { lock.withLock { settingsOpens += 1 } }
 }
 
-private final class MockQuotaFetcher: QuotaFetching, @unchecked Sendable {
+final class MockQuotaFetcher: QuotaFetching, @unchecked Sendable {
     private let lock = NSLock()
     private var outcomes: [QuotaFetchOutcome] = []
     private var calls = 0
@@ -65,7 +65,7 @@ private final class MockQuotaFetcher: QuotaFetching, @unchecked Sendable {
     }
 }
 
-private struct NoNetworkPricing: PricingSyncing {
+struct NoNetworkPricing: PricingSyncing {
     var lastSyncDate: Date? { Date() }
     func shouldAutoSync(now: Date, maxAge: TimeInterval) -> Bool { false }
     func rateFor(modelName: String?) -> ModelRate { PricingService.shared.rateFor(modelName: modelName) }
@@ -84,6 +84,7 @@ struct TrackerViewModelWeeklyResetTests {
         let store: WeeklyQuotaResetStore
         init(delay: TimeInterval = 0, state: NotificationAuthorizationState = .authorized) {
             defaults = UserDefaults(suiteName: suite)!
+            defaults.set(false, forKey: "agy_five_hour_reset_notifications_enabled")
             fetcher = MockQuotaFetcher(delay: delay)
             manager = MockWeeklyResetNotificationManager(state: state)
             store = WeeklyQuotaResetStore(customFileURL: dir.appendingPathComponent("reset.json"))
@@ -96,6 +97,7 @@ struct TrackerViewModelWeeklyResetTests {
             TrackerViewModel(startBackgroundServices: false, pricing: NoNetworkPricing(),
                              weeklyUsageStore: WeeklyQuotaUsageStore(customFileURL: dir.appendingPathComponent("daily.json")),
                              quotaService: fetcher, weeklyResetStore: store, notificationManager: manager,
+                             fiveHourResetStore: QuotaResetStore(customFileURL: dir.appendingPathComponent("five-hour.json"), window: .fiveHour),
                              userDefaults: defaults, wakeRetryDelays: retries, wakeCoalesceInterval: 0.05)
         }
     }

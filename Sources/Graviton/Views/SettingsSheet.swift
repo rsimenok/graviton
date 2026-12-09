@@ -168,49 +168,43 @@ public struct SettingsSheet: View {
 
                         Divider()
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "bell.badge.fill")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(.accentColor)
-                                    .frame(width: 16)
+                        resetAlertsRow(
+                            title: "Weekly Reset Alerts",
+                            subtitle: "Notify when Google resets your weekly quota limit.",
+                            isOn: Binding(
+                                get: { tracker.isWeeklyResetNotificationsEnabled },
+                                set: { tracker.setWeeklyResetNotifications(enabled: $0) }
+                            )
+                        )
 
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Weekly Reset Alerts")
-                                        .font(.system(size: 11, weight: .semibold))
-                                    Text("Notify when Google resets your weekly quota limit.")
-                                        .font(.system(size: 9.5))
-                                        .foregroundColor(.secondary)
-                                }
+                        Divider()
 
-                                Spacer()
+                        resetAlertsRow(
+                            title: "5-Hour Reset Alerts",
+                            subtitle: "Notify when Google resets your 5-hour quota limit.",
+                            isOn: Binding(
+                                get: { tracker.isFiveHourResetNotificationsEnabled },
+                                set: { tracker.setFiveHourResetNotifications(enabled: $0) }
+                            )
+                        )
 
-                                Toggle("", isOn: Binding(
-                                    get: { tracker.isWeeklyResetNotificationsEnabled },
-                                    set: { tracker.setWeeklyResetNotifications(enabled: $0) }
-                                ))
-                                .toggleStyle(.switch)
-                                .labelsHidden()
-                                .disabled(tracker.notificationAuthorizationState == .unavailable)
-                            }
-
-                            if tracker.notificationAuthorizationState == .unavailable {
-                                Text("Available when running from an installed application bundle.")
-                                    .font(.system(size: 9))
-                                    .foregroundColor(.secondary.opacity(0.8))
-                                    .padding(.leading, 24)
-                            } else if tracker.isWeeklyResetNotificationsEnabled && tracker.notificationAuthorizationState == .denied {
-                                HStack(spacing: 6) {
-                                    Text("Notifications are disabled in macOS System Settings.")
-                                        .font(.system(size: 9))
-                                        .foregroundColor(.orange)
-                                    Spacer(minLength: 0)
-                                    Button("Open Settings") { tracker.openNotificationSettings() }
-                                        .font(.system(size: 9))
-                                        .buttonStyle(.bordered)
-                                }
+                        if tracker.notificationAuthorizationState == .unavailable {
+                            Text("Available when running from an installed application bundle.")
+                                .font(.system(size: 9))
+                                .foregroundColor(.secondary.opacity(0.8))
                                 .padding(.leading, 24)
+                        } else if (tracker.isWeeklyResetNotificationsEnabled || tracker.isFiveHourResetNotificationsEnabled)
+                                    && tracker.notificationAuthorizationState == .denied {
+                            HStack(spacing: 6) {
+                                Text("Notifications are disabled in macOS System Settings.")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(.orange)
+                                Spacer(minLength: 0)
+                                Button("Open Settings") { tracker.openNotificationSettings() }
+                                    .font(.system(size: 9))
+                                    .buttonStyle(.bordered)
                             }
+                            .padding(.leading, 24)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -345,6 +339,30 @@ public struct SettingsSheet: View {
         .onAppear {
             tracker.refreshLaunchAtLoginStatus()
             tracker.refreshNotificationAuthorizationStatus()
+        }
+    }
+
+    private func resetAlertsRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "bell.badge.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.accentColor)
+                .frame(width: 16)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(subtitle)
+                    .font(.system(size: 9.5))
+                    .foregroundColor(.secondary)
+            }
+
+            Spacer()
+
+            Toggle(title, isOn: isOn)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .disabled(tracker.notificationAuthorizationState == .unavailable)
         }
     }
 
