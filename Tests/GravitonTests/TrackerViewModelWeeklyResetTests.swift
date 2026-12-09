@@ -15,10 +15,12 @@ final class MockWeeklyResetNotificationManager: WeeklyResetNotificationManaging,
     private let lock = NSLock()
     private var state: NotificationAuthorizationState
     private var requests = 0
-    private var batches: [[WeeklyResetEvent]] = []
+    private var batches: [(QuotaResetWindow, [WeeklyResetEvent])] = []
     private var settingsOpens = 0
     var requestAuthorizationCallCount: Int { lock.withLock { requests } }
-    var deliveredEventBatches: [[WeeklyResetEvent]] { lock.withLock { batches } }
+    var deliveredEventBatches: [[WeeklyResetEvent]] { lock.withLock { batches.filter { $0.0 == .weekly }.map { $0.1 } } }
+    var deliveredFiveHourBatches: [[WeeklyResetEvent]] { lock.withLock { batches.filter { $0.0 == .fiveHour }.map { $0.1 } } }
+    var deliveredWindows: [QuotaResetWindow] { lock.withLock { batches.map { $0.0 } } }
     var openSettingsCallCount: Int { lock.withLock { settingsOpens } }
     init(state: NotificationAuthorizationState = .authorized) {
         self.state = state
@@ -32,7 +34,7 @@ final class MockWeeklyResetNotificationManager: WeeklyResetNotificationManaging,
             return state
         }
     }
-    func deliverResetNotification(for events: [WeeklyResetEvent]) async { lock.withLock { batches.append(events) } }
+    func deliverResetNotification(for events: [WeeklyResetEvent], window: QuotaResetWindow) async { lock.withLock { batches.append((window, events)) } }
     func openSystemNotificationSettings() { lock.withLock { settingsOpens += 1 } }
 }
 

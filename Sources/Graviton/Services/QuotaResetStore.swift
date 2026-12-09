@@ -1,5 +1,5 @@
 //
-//  WeeklyQuotaResetStore.swift
+//  QuotaResetStore.swift
 //  Graviton
 //
 //  Created by Roman Simenok on 09.12.2026.
@@ -8,7 +8,7 @@
 
 import Foundation
 
-public struct WeeklyResetEvent: Equatable, Sendable {
+public struct QuotaResetEvent: Equatable, Sendable {
     public let groupID: String
     public let groupName: String
     public let remainingFraction: Double
@@ -16,8 +16,9 @@ public struct WeeklyResetEvent: Equatable, Sendable {
 }
 
 /// Cross-day cycle history. Only fresh live responses belong here; daily usage has its own store.
-public final class WeeklyQuotaResetStore: @unchecked Sendable {
-    public static let shared = WeeklyQuotaResetStore()
+public final class QuotaResetStore: @unchecked Sendable {
+    public static let shared = QuotaResetStore()
+    public static let fiveHour = QuotaResetStore(window: .fiveHour)
     private static let fullRemainingThreshold = 0.999
     private static let earlyResetJumpThreshold: TimeInterval = 3600
 
@@ -37,11 +38,14 @@ public final class WeeklyQuotaResetStore: @unchecked Sendable {
     }
     private let lock = NSLock()
     private let fileURL: URL
+    private let window: QuotaResetWindow
     private var state: State
 
-    public init(customFileURL: URL? = nil) {
+    public init(customFileURL: URL? = nil, window: QuotaResetWindow = .weekly) {
+        self.window = window
         fileURL = customFileURL ?? FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Graviton/weekly_reset_state.json")
+            .appendingPathComponent("Library/Application Support/Graviton")
+            .appendingPathComponent(window.stateFileName)
         if let data = try? Data(contentsOf: fileURL),
            let loaded = try? JSONDecoder().decode(State.self, from: data), loaded.version == 1 {
             state = loaded
@@ -55,19 +59,19 @@ public final class WeeklyQuotaResetStore: @unchecked Sendable {
         return date.timeIntervalSince1970 <= 1
     }
 
-    public func evaluate(_ snapshot: QuotaSnapshot) -> [WeeklyResetEvent] {
+    public func evaluate(_ snapshot: QuotaSnapshot) -> [QuotaResetEvent] {
         lock.lock()
         defer { lock.unlock() }
         guard Set(snapshot.groups.map(\.id)).count == snapshot.groups.count else { return [] }
-        var events: [WeeklyResetEvent] = []
+        var events: [QuotaResetEvent] = []
         var changed = false
         if snapshot.fetchedAt > (state.latestSnapshotAt ?? state.groups.values.map(\.lastObservedAt).max() ?? .distantPast) {
-            state.scheduledGroupIDs = Set(snapshot.groups.filter { $0.weeklyBucket != nil }.map(\.id))
+            state.scheduledGroupIDs = Set(snapshot.groups.filter { window.bucket(in: $0) != nil }.map(\.id))
             state.latestSnapshotAt = snapshot.fetchedAt
             changed = true
         }
         for group in snapshot.groups {
-            guard let bucket = group.weeklyBucket else { continue }
+            guard let bucket = window.bucket(in: group) else { continue }
             let previous = state.groups[group.id]
             if let previous, snapshot.fetchedAt <= previous.lastObservedAt { continue }
             let nextReset = Self.isPlaceholderResetTime(bucket.resetTime) ? nil : bucket.resetTime
@@ -110,7 +114,7 @@ public final class WeeklyQuotaResetStore: @unchecked Sendable {
             )
             changed = true
             if didReset && previous?.silentBaselinePending != true {
-                events.append(WeeklyResetEvent(groupID: group.id, groupName: group.name,
+                events.append(QuotaResetEvent(groupID: group.id, groupName: group.name,
                                                remainingFraction: bucket.remainingFraction, resetTime: nextReset))
             }
         }
@@ -133,7 +137,7 @@ public final class WeeklyQuotaResetStore: @unchecked Sendable {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(state).write(to: fileURL, options: .atomic)
         } catch {
-            NSLog("Weekly quota reset state could not be saved: %@", error.localizedDescription)
+            NSLog("Quota reset state could not be saved: %@", error.localizedDescription)
         }
     }
 
@@ -145,3 +149,7 @@ public final class WeeklyQuotaResetStore: @unchecked Sendable {
         }.compactMap { $0.value.lastKnownResetTime }.min()
     }
 }
+
+// Preserve existing weekly callers and on-disk state while sharing the detector.
+public typealias WeeklyQuotaResetStore = QuotaResetStore
+public typealias WeeklyResetEvent = QuotaResetEvent
