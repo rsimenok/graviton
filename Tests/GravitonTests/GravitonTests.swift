@@ -600,17 +600,17 @@ struct GravitonTests {
         #expect(orchNeonId.outputPerMillion == 15.00)
 
         let argon = pricing.rateFor(modelName: "Gemini 4 Argon (High)")
-        #expect(argon.inputPerMillion == 2.00)
-        #expect(abs(argon.cacheReadPerMillion - 0.10) < 0.0001)
-        #expect(argon.outputPerMillion == 10.00)
+        #expect(argon.inputPerMillion == 4.00)
+        #expect(abs(argon.cacheReadPerMillion - 0.20) < 0.0001)
+        #expect(argon.outputPerMillion == 20.00)
 
         let orchArgon = pricing.rateFor(modelName: "Orchestrator (Argon)")
-        #expect(orchArgon.inputPerMillion == 2.00)
-        #expect(orchArgon.outputPerMillion == 10.00)
+        #expect(orchArgon.inputPerMillion == 4.00)
+        #expect(orchArgon.outputPerMillion == 20.00)
 
         let orchArgonId = pricing.rateFor(modelName: "gemini-pro-orchestrator-g1-pro")
-        #expect(orchArgonId.inputPerMillion == 2.00)
-        #expect(orchArgonId.outputPerMillion == 10.00)
+        #expect(orchArgonId.inputPerMillion == 4.00)
+        #expect(orchArgonId.outputPerMillion == 20.00)
 
         let hydrogen = pricing.rateFor(modelName: "gemini-4-hydrogen-high")
         #expect(hydrogen.inputPerMillion == 1.50)
@@ -637,6 +637,36 @@ struct GravitonTests {
         #expect(flash35.outputPerMillion == 9.00)
     }
 
+    @Test("Carbon and Argon use standard rates for missing LiteLLM fields",
+          arguments: ["carbon", "argon"])
+    func testCarbonAndArgonPricing(model: String) {
+        let pricing = PricingService(loadCache: false)
+        let id = "gemini-4-\(model)"
+        let orchestrator = "Orchestrator (\(model.capitalized))"
+        let offline = pricing.rateFor(modelName: orchestrator)
+        #expect(offline.inputPerMillion == 4)
+        #expect(offline.cacheReadPerMillion == 0.20)
+        #expect(offline.outputPerMillion == 20)
+
+        let inputOnly = """
+        {"gemini/\(id)": {"input_cost_per_token": 0.000005}}
+        """
+        pricing.applyPricingJSON(data: Data(inputOnly.utf8))
+        let partial = pricing.rateFor(modelName: orchestrator)
+        #expect(abs(partial.inputPerMillion - 5) < 0.000001)
+        #expect(abs(partial.cacheReadPerMillion - 0.20) < 0.000001)
+        #expect(partial.outputPerMillion == 20)
+
+        let cacheAndOutput = """
+        {"vertex_ai/\(id)": {"cache_read_input_token_cost": 0.0000003, "output_cost_per_token": 0.000024}}
+        """
+        pricing.applyPricingJSON(data: Data(cacheAndOutput.utf8))
+        let updated = pricing.rateFor(modelName: "\(id)-high")
+        #expect(updated.inputPerMillion == 4)
+        #expect(abs(updated.cacheReadPerMillion - 0.30) < 0.000001)
+        #expect(abs(updated.outputPerMillion - 24) < 0.000001)
+    }
+
     @Test("ModelFormatter and TranscriptScanner preserve orchestrator names and normalize effort suffixes")
     func testOrchestratorAndGemini4Formatting() {
         let scanner = TranscriptScanner.shared
@@ -653,6 +683,13 @@ struct GravitonTests {
         #expect(ModelFormatter.displayName(for: "gemini-pro-orchestrator-g1-pro") == "Gemini 4 Argon")
         #expect(ModelFormatter.displayName(for: "Orchestrator (Argon)") == "Gemini 4 Argon")
         #expect(ModelFormatter.canonicalId(for: "Orchestrator (Argon)") == "gemini-4-argon")
+
+        let carbonMessage = "The user changed setting `Model Selection` from None to Orchestrator (Carbon)."
+        #expect(scanner.extractModelFromContent(carbonMessage) == "Orchestrator (Carbon)")
+        #expect(ModelFormatter.displayName(for: "Orchestrator (Carbon)") == "Gemini 4 Carbon")
+        #expect(ModelFormatter.canonicalId(for: "gemini-pro-orchestrator-carbon") == "gemini-4-carbon")
+        #expect(ModelFormatter.canonicalId(for: "Gemini Carbon (High)") == "gemini-4-carbon")
+        #expect(ModelFormatter.canonicalId(for: "Gemini Argon (High)") == "gemini-4-argon")
 
         #expect(ModelFormatter.displayName(for: "gemini-4-neon-xhigh") == "Gemini 4 Neon")
         #expect(ModelFormatter.displayName(for: "gemini-4-argon-high") == "Gemini 4 Argon")
@@ -784,7 +821,7 @@ struct GravitonTests {
         """
         pricing.applyPricingJSON(data: Data(updatedJson.utf8))
         let revertedArgon = pricing.rateFor(modelName: "gemini-pro-orchestrator-g1-pro")
-        #expect(abs(revertedArgon.inputPerMillion - 2.00) < 0.0001)
+        #expect(abs(revertedArgon.inputPerMillion - 4.00) < 0.0001)
     }
 
     @Test("ModelFormatter and PricingService handle -tiered suffix and gemini-flash-worker-agy")
@@ -804,8 +841,8 @@ struct GravitonTests {
         #expect(workerRate.outputPerMillion == 7.50)
 
         let orchArgonRate = pricing.rateFor(modelName: "Orchestrator (Argon)")
-        #expect(orchArgonRate.inputPerMillion == 2.00)
-        #expect(orchArgonRate.outputPerMillion == 10.00)
+        #expect(orchArgonRate.inputPerMillion == 4.00)
+        #expect(orchArgonRate.outputPerMillion == 20.00)
 
         let tieredRate = pricing.rateFor(modelName: "gemini-4-hydrogen-tiered")
         #expect(tieredRate.inputPerMillion == 1.50)
@@ -834,8 +871,8 @@ struct GravitonTests {
         #expect(flash36.inputPerMillion == 0.75)
         #expect(flash36.outputPerMillion == 3.75)
         let argonTrial = pricing.rateFor(modelName: "gemini-4-argon-trial")
-        #expect(argonTrial.inputPerMillion == 2.00)
-        #expect(argonTrial.outputPerMillion == 10.00)
+        #expect(argonTrial.inputPerMillion == 4.00)
+        #expect(argonTrial.outputPerMillion == 20.00)
     }
 
     @Test("StepModelAligner assigns SQLite per-step models by order with tolerance and window")

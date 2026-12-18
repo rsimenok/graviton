@@ -53,11 +53,11 @@ public final class PricingService: @unchecked Sendable, PricingSyncing {
         let defaults: [String: ModelRate] = [
             "gemini-helium": ModelRate(inputPerMillion: 1.50, cacheReadPerMillion: 0.075, outputPerMillion: 7.50),
 
-            // Gemini 4 family (including Neon & Argon orchestrators)
+            // Gemini 4 standard rates. Carbon and Argon promotional rates ended November 30, 2026.
             "gemini-4-neon": ModelRate(inputPerMillion: 3.00, cacheReadPerMillion: 0.15, outputPerMillion: 15.00),
-            "gemini-4-argon": ModelRate(inputPerMillion: 2.00, cacheReadPerMillion: 0.10, outputPerMillion: 10.00),
+            "gemini-4-argon": ModelRate(inputPerMillion: 4.00, cacheReadPerMillion: 0.20, outputPerMillion: 20.00),
             "gemini-4-hydrogen": ModelRate(inputPerMillion: 1.50, cacheReadPerMillion: 0.075, outputPerMillion: 7.50),
-            "gemini-4-carbon": ModelRate(inputPerMillion: 2.00, cacheReadPerMillion: 0.10, outputPerMillion: 10.00),
+            "gemini-4-carbon": ModelRate(inputPerMillion: 4.00, cacheReadPerMillion: 0.20, outputPerMillion: 20.00),
 
             // Gemini Flash family (Standard Antigravity default models)
             "gemini-3.8-flash": ModelRate(inputPerMillion: 0.75, cacheReadPerMillion: 0.075, outputPerMillion: 3.75),
@@ -143,6 +143,8 @@ public final class PricingService: @unchecked Sendable, PricingSyncing {
             return "gemini-4-neon"
         case "gemini-pro-orchestrator-g1-pro", "orchestrator-(argon)", "orchestrator-argon":
             return "gemini-4-argon"
+        case "gemini-pro-orchestrator-carbon", "orchestrator-(carbon)", "orchestrator-carbon":
+            return "gemini-4-carbon"
         case "gemini-flash-worker-agy", "gemini-flash-worker":
             // The orchestrator execution worker is billed like the Gemini 4 Hydrogen family.
             return "gemini-4-hydrogen"
@@ -266,10 +268,16 @@ public final class PricingService: @unchecked Sendable, PricingSyncing {
             let cache = props["cache_read_input_token_cost"] as? Double
             let output = props["output_cost_per_token"] as? Double
 
-            // Helium's cache rate is 5% of input, so the generic 25% estimate is unsuitable.
-            let isHelium = key == "gemini-helium" || key.hasSuffix("/gemini-helium")
-            let fallback = isHelium ? builtInRates["gemini-helium"] : nil
-            guard (input ?? 0) > 0 || (output ?? 0) > 0 || (isHelium && (cache ?? 0) > 0) else { continue }
+            // A partial LiteLLM entry can omit any of the three prices, including cache reads.
+            let model = key.split(separator: "/").last ?? ""
+            let fallback: ModelRate?
+            switch model {
+            case "gemini-helium", "gemini-4-carbon", "gemini-4-argon":
+                fallback = builtInRates[String(model)]
+            default:
+                fallback = nil
+            }
+            guard (input ?? 0) > 0 || (output ?? 0) > 0 || (fallback != nil && (cache ?? 0) > 0) else { continue }
 
             let inputCost = input ?? fallback?.inputPerToken ?? 0
             let cacheCost = cache ?? fallback?.cacheReadPerToken ?? (inputCost * 0.25)

@@ -119,14 +119,16 @@ public struct ModelFormatter: Sendable {
     }
 
     /// Maps known orchestrator/worker identifiers to the display name of the model family they are billed as.
-    /// - Neon orchestrator stays separate; the Argon orchestrator is grouped with Gemini 4 Argon;
-    ///   the execution worker belongs to the Gemini 4 Hydrogen family.
+    /// Neon stays separate. Argon and Carbon are grouped with their corresponding Gemini 4 models.
+    /// The execution worker belongs to the Gemini 4 Hydrogen family.
     private static func orchestratorDisplayName(for lowercased: String) -> String? {
         switch lowercased {
         case "gemini-pro-orchestrator-neon", "orchestrator (neon)", "orchestrator-neon", "orchestrator neon":
             return "Orchestrator (Neon)"
         case "gemini-pro-orchestrator-g1-pro", "orchestrator (argon)", "orchestrator-argon", "orchestrator argon":
             return "Gemini 4 Argon"
+        case "gemini-pro-orchestrator-carbon", "orchestrator (carbon)", "orchestrator-carbon", "orchestrator carbon":
+            return "Gemini 4 Carbon"
         case "gemini-flash-worker-agy", "gemini-flash-worker", "gemini flash worker":
             return "Gemini 4 Hydrogen"
         default:
@@ -169,13 +171,13 @@ public struct ModelFormatter: Sendable {
         switch lower {
         case "gemini-4-neon", "gemini 4 neon":
             return "Gemini 4 Neon"
-        case "gemini-4-argon", "gemini 4 argon":
+        case "gemini-4-argon", "gemini 4 argon", "gemini-argon", "gemini argon":
             return "Gemini 4 Argon"
         case "gemini-4-hydrogen", "gemini 4 hydrogen":
             return "Gemini 4 Hydrogen"
         case "gemini-helium", "gemini helium", "gemini-4-helium", "gemini 4 helium", "helium":
             return "Gemini Helium"
-        case "gemini-4-carbon", "gemini 4 carbon":
+        case "gemini-4-carbon", "gemini 4 carbon", "gemini-carbon", "gemini carbon":
             return "Gemini 4 Carbon"
         case "gemini-3.8-flash", "gemini 3.8 flash":
             return "Gemini 3.8 Flash"
