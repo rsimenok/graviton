@@ -111,7 +111,7 @@ public struct QuotaGroup: Identifiable, Sendable, Codable {
             return lower.contains("argon") || lower.contains("g1-pro")
         }
         if groupLower.contains("gemini") {
-            return ["gemini", "neon", "argon", "g1-pro", "carbon", "hydrogen", "orchestrator"].contains(where: lower.contains)
+            return ["gemini", "neon", "argon", "g1-pro", "carbon", "hydrogen", "helium", "orchestrator"].contains(where: lower.contains)
         }
         if groupLower.contains("claude") || groupLower.contains("gpt") {
             return lower.contains("claude") || lower.contains("sonnet") || lower.contains("opus") || lower.contains("haiku") || lower.contains("gpt") || lower.contains("openai")

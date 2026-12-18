@@ -57,14 +57,14 @@ public struct ModelUsage: Identifiable, Sendable {
 }
 
 public struct ModelFormatter: Sendable {
-    private static let trailingVariantTokens: Set<String> = ["low", "medium", "high", "xhigh", "max", "tiered"]
+    private static let trailingVariantTokens: Set<String> = ["low", "medium", "high", "xhigh", "extra", "max", "tiered"]
 
     /// Strips trailing effort/tier markers like "(High)", "(XHigh)", "-xhigh", "-medium", "-tiered"
     /// while preserving non-effort parenthetical identifiers like "Orchestrator (Neon)".
     public static func stripEffortSuffix(from name: String) -> String {
         var result = name.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Strip trailing "(Low|Medium|High|XHigh|Max|Tiered)"
+        // Antigravity labels the CLI's xhigh effort as "Extra" in the model picker.
         if result.hasSuffix(")"), let openIdx = result.lastIndex(of: "(") {
             let inside = result[result.index(after: openIdx)..<result.index(before: result.endIndex)]
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -173,6 +173,8 @@ public struct ModelFormatter: Sendable {
             return "Gemini 4 Argon"
         case "gemini-4-hydrogen", "gemini 4 hydrogen":
             return "Gemini 4 Hydrogen"
+        case "gemini-helium", "gemini helium", "gemini-4-helium", "gemini 4 helium", "helium":
+            return "Gemini Helium"
         case "gemini-4-carbon", "gemini 4 carbon":
             return "Gemini 4 Carbon"
         case "gemini-3.8-flash", "gemini 3.8 flash":
@@ -229,6 +231,7 @@ public struct ModelFormatter: Sendable {
         if lower.contains("neon") { return Color.indigo }
         if lower.contains("argon") { return Color.purple }
         if lower.contains("hydrogen") { return Color.teal }
+        if lower.contains("helium") { return Color.pink }
         if lower.contains("3.8") { return Color.cyan }
         if lower.contains("pro") { return Color.purple }
         if lower.contains("opus") { return Color.red }

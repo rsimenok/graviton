@@ -51,6 +51,8 @@ public final class PricingService: @unchecked Sendable, PricingSyncing {
     private func loadBuiltInDefaults() {
         // Official rates per 1M tokens ($/1M)
         let defaults: [String: ModelRate] = [
+            "gemini-helium": ModelRate(inputPerMillion: 1.50, cacheReadPerMillion: 0.075, outputPerMillion: 7.50),
+
             // Gemini 4 family (including Neon & Argon orchestrators)
             "gemini-4-neon": ModelRate(inputPerMillion: 3.00, cacheReadPerMillion: 0.15, outputPerMillion: 15.00),
             "gemini-4-argon": ModelRate(inputPerMillion: 2.00, cacheReadPerMillion: 0.10, outputPerMillion: 10.00),
@@ -195,6 +197,7 @@ public final class PricingService: @unchecked Sendable, PricingSyncing {
             (["neon"], "gemini-4-neon"),
             (["argon", "g1-pro"], "gemini-4-argon"),
             (["hydrogen"], "gemini-4-hydrogen"),
+            (["helium"], "gemini-helium"),
             (["carbon"], "gemini-4-carbon"),
             (["3.8-flash", "3.8flash", "3.7-flash", "3.6-flash"], "gemini-3.8-flash"),
             (["3.5-flash"], "gemini-3.5-flash"),
@@ -258,17 +261,24 @@ public final class PricingService: @unchecked Sendable, PricingSyncing {
 
         var parsedRates: [String: ModelRate] = [:]
         for (modelKey, props) in json {
-            let inputCost = (props["input_cost_per_token"] as? Double) ?? 0.0
-            let cacheCost = (props["cache_read_input_token_cost"] as? Double) ?? (inputCost * 0.25)
-            let outputCost = (props["output_cost_per_token"] as? Double) ?? 0.0
+            let key = modelKey.lowercased()
+            let input = props["input_cost_per_token"] as? Double
+            let cache = props["cache_read_input_token_cost"] as? Double
+            let output = props["output_cost_per_token"] as? Double
 
-            if inputCost > 0 || outputCost > 0 {
-                parsedRates[modelKey.lowercased()] = ModelRate(
-                    inputPerMillion: inputCost * 1_000_000.0,
-                    cacheReadPerMillion: cacheCost * 1_000_000.0,
-                    outputPerMillion: outputCost * 1_000_000.0
-                )
-            }
+            // Helium's cache rate is 5% of input, so the generic 25% estimate is unsuitable.
+            let isHelium = key == "gemini-helium" || key.hasSuffix("/gemini-helium")
+            let fallback = isHelium ? builtInRates["gemini-helium"] : nil
+            guard (input ?? 0) > 0 || (output ?? 0) > 0 || (isHelium && (cache ?? 0) > 0) else { continue }
+
+            let inputCost = input ?? fallback?.inputPerToken ?? 0
+            let cacheCost = cache ?? fallback?.cacheReadPerToken ?? (inputCost * 0.25)
+            let outputCost = output ?? fallback?.outputPerToken ?? 0
+            parsedRates[key] = ModelRate(
+                inputPerMillion: inputCost * 1_000_000,
+                cacheReadPerMillion: cacheCost * 1_000_000,
+                outputPerMillion: outputCost * 1_000_000
+            )
         }
 
         lock.lock()
