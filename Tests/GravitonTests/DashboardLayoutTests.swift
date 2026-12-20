@@ -31,6 +31,21 @@ struct DashboardLayoutTests {
         #expect(host.bounds.insetBy(dx: 14, dy: 0).contains(frame))
     }
 
+    @Test("Each period segment updates the dashboard selection")
+    func selectPeriod() throws {
+        let tracker = TrackerViewModel(startBackgroundServices: false)
+        let original = tracker.selectedPeriod
+        defer { tracker.selectedPeriod = original }
+        let host = layout(tracker)
+        let picker = try #require(segmentedControls(in: host).first { $0.segmentCount == 5 })
+        #expect(picker.label(forSegment: picker.selectedSegment) == original.rawValue)
+        for (index, period) in TimePeriod.allCases.enumerated() {
+            picker.selectedSegment = index
+            picker.sendAction(picker.action, to: picker.target)
+            #expect(tracker.selectedPeriod == period)
+        }
+    }
+
     private func checkLayout(tab: AppViewTab) {
         let tracker = TrackerViewModel(startBackgroundServices: false)
         tracker.currentView = tab
@@ -38,6 +53,11 @@ struct DashboardLayoutTests {
 
         let controls = segmentedControls(in: host)
         #expect(controls.map(\.segmentCount).sorted() == (tab == .history ? [4, 4] : [4, 4, 5]))
+        if let period = controls.first(where: { $0.segmentCount == 5 }) {
+            #expect(period.controlSize == .regular)
+            #expect(period.bounds.height >= 22)
+            #expect((0..<period.segmentCount).map { period.label(forSegment: $0) } == TimePeriod.allCases.map(\.rawValue))
+        }
         for control in controls {
             let frame = control.convert(control.bounds, to: host)
             // Older AppKit versions draw a two-point bezel outside the 14-point content inset.

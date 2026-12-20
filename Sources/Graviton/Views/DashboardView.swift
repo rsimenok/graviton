@@ -3,18 +3,64 @@ import AppKit
 
 extension View {
     @ViewBuilder
-    func dashboardPicker(compact: Bool = false) -> some View {
+    func dashboardPicker() -> some View {
         let picker = self.pickerStyle(.segmented).labelsHidden()
         #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            // A regular five-segment picker can force the entire 380 pt dashboard wider.
-            picker.buttonSizing(.flexible).controlSize(compact ? .mini : .regular)
+            picker.buttonSizing(.flexible)
         } else {
             picker
         }
         #else
         picker
         #endif
+    }
+}
+
+/// SwiftUI's equal-width segments would size every period for the longest label.
+/// AppKit can divide the available width according to the individual labels.
+private struct PeriodPicker: NSViewRepresentable {
+    @Binding var selection: TimePeriod
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selection: $selection)
+    }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(
+            labels: TimePeriod.allCases.map(\.rawValue),
+            trackingMode: .selectOne,
+            target: context.coordinator,
+            action: #selector(Coordinator.selectPeriod(_:))
+        )
+        control.segmentDistribution = .fill
+        control.setAccessibilityLabel("Period")
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.selection = $selection
+        control.selectedSegment = TimePeriod.allCases.firstIndex(of: selection) ?? -1
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
+        let size = nsView.intrinsicContentSize
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var selection: Binding<TimePeriod>
+
+        init(selection: Binding<TimePeriod>) {
+            self.selection = selection
+        }
+
+        @objc func selectPeriod(_ control: NSSegmentedControl) {
+            let index = control.selectedSegment
+            guard TimePeriod.allCases.indices.contains(index) else { return }
+            selection.wrappedValue = TimePeriod.allCases[index]
+        }
     }
 }
 
@@ -152,14 +198,9 @@ public struct DashboardView: View {
 
                 // 3. Period Selector (Today | Yesterday | This Week | This Month | All Time)
                 if tracker.currentView != .history {
-                    Picker("Period", selection: $tracker.selectedPeriod) {
-                        ForEach(TimePeriod.allCases) { period in
-                            Text(period.rawValue).tag(period)
-                        }
-                    }
-                    .dashboardPicker(compact: true)
-                    .focusable(false)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    PeriodPicker(selection: $tracker.selectedPeriod)
+                        .focusable(false)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
             .animation(.easeInOut(duration: 0.16), value: tracker.currentView)
