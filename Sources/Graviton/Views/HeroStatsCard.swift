@@ -16,12 +16,12 @@ public struct HeroStatsCard: View {
             HStack {
                 Text(periodName.uppercased())
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
                     .tracking(1.0)
                 Spacer()
                 Text("ESTIMATED COST")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
                     .tracking(0.5)
             }
 
@@ -38,7 +38,7 @@ public struct HeroStatsCard: View {
                         )
                     Text("Total Processed Tokens")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                 }
 
                 Spacer()
@@ -46,23 +46,16 @@ public struct HeroStatsCard: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(TrackerViewModel.formatCurrency(totalCost))
                         .font(.system(size: 22, weight: .semibold, design: .rounded))
-                        .foregroundColor(.green)
+                        .foregroundColor(DashboardTheme.positive)
 
                     Text("USD")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.secondary.opacity(0.8))
+                        .foregroundColor(DashboardTheme.detail)
                 }
             }
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                )
-        )
+        .dashboardCard(cornerRadius: 12)
     }
 }
 
@@ -73,6 +66,7 @@ public struct MetricCardView: View {
     let icon: String
     let iconColor: Color
     let badgeText: String?
+    let badgeTextColor: Color
 
     public init(
         title: String,
@@ -80,7 +74,8 @@ public struct MetricCardView: View {
         subtitle: String? = nil,
         icon: String,
         iconColor: Color = .blue,
-        badgeText: String? = nil
+        badgeText: String? = nil,
+        badgeTextColor: Color? = nil
     ) {
         self.title = title
         self.value = value
@@ -88,6 +83,7 @@ public struct MetricCardView: View {
         self.icon = icon
         self.iconColor = iconColor
         self.badgeText = badgeText
+        self.badgeTextColor = badgeTextColor ?? iconColor
     }
 
     public var body: some View {
@@ -99,7 +95,7 @@ public struct MetricCardView: View {
 
                 Text(title)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
 
                 Spacer()
 
@@ -109,7 +105,7 @@ public struct MetricCardView: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(iconColor.opacity(0.15))
-                        .foregroundColor(iconColor)
+                        .foregroundColor(badgeTextColor)
                         .cornerRadius(4)
                 }
             }
@@ -121,18 +117,11 @@ public struct MetricCardView: View {
             if let sub = subtitle {
                 Text(sub)
                     .font(.system(size: 10))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-                )
-        )
+        .dashboardCard(cornerRadius: 10)
     }
 }

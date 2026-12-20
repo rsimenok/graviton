@@ -24,7 +24,7 @@ public struct SettingsSheet: View {
                         Text("Back")
                             .font(.system(size: 12, weight: .medium))
                     }
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
                 }
                 .buttonStyle(.plain)
                 .frame(width: 50, alignment: .leading)
@@ -34,7 +34,7 @@ public struct SettingsSheet: View {
                 HStack(spacing: 5) {
                     Image(systemName: "gearshape.fill")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                     Text("Settings")
                         .font(.system(size: 13, weight: .bold))
                 }
@@ -58,7 +58,7 @@ public struct SettingsSheet: View {
                         HStack {
                             Text("MENU BAR DISPLAY")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.heading)
                                 .tracking(0.5)
 
                             Spacer()
@@ -105,23 +105,16 @@ public struct SettingsSheet: View {
 
                         Text("Choose whether the top menu bar shows token count, estimated cost in USD, or only the app icon.")
                             .font(.system(size: 9.5))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.detail)
                     }
                     .padding(10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-                            )
-                    )
+                    .dashboardCard(cornerRadius: 8)
 
                     // 2. System (Launch at Login)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("SYSTEM")
                             .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.heading)
                             .tracking(0.5)
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -136,7 +129,7 @@ public struct SettingsSheet: View {
                                         .font(.system(size: 11, weight: .semibold))
                                     Text("Start Graviton automatically when you log in to your Mac.")
                                         .font(.system(size: 9.5))
-                                        .foregroundColor(.secondary)
+                                        .foregroundColor(DashboardTheme.detail)
                                 }
 
                                 Spacer()
@@ -153,12 +146,12 @@ public struct SettingsSheet: View {
                             if !tracker.isLaunchAtLoginAvailable {
                                 Text("Available when running from an installed application bundle.")
                                     .font(.system(size: 9))
-                                    .foregroundColor(.secondary.opacity(0.8))
+                                    .foregroundColor(DashboardTheme.detail)
                                     .padding(.leading, 24)
                             } else if let error = tracker.launchAtLoginError {
                                 Text(error)
                                     .font(.system(size: 9))
-                                    .foregroundColor(.red)
+                                    .foregroundColor(DashboardTheme.critical)
                                     .padding(.leading, 24)
                             }
                         }
@@ -188,14 +181,14 @@ public struct SettingsSheet: View {
                         if tracker.notificationAuthorizationState == .unavailable {
                             Text("Available when running from an installed application bundle.")
                                 .font(.system(size: 9))
-                                .foregroundColor(.secondary.opacity(0.8))
+                                .foregroundColor(DashboardTheme.detail)
                                 .padding(.leading, 24)
                         } else if (tracker.isWeeklyResetNotificationsEnabled || tracker.isFiveHourResetNotificationsEnabled)
                                     && tracker.notificationAuthorizationState == .denied {
                             HStack(spacing: 6) {
                                 Text("Notifications are disabled in macOS System Settings.")
                                     .font(.system(size: 9))
-                                    .foregroundColor(.orange)
+                                    .foregroundColor(DashboardTheme.warning)
                                 Spacer(minLength: 0)
                                 Button("Open Settings") { tracker.openNotificationSettings() }
                                     .font(.system(size: 9))
@@ -206,20 +199,13 @@ public struct SettingsSheet: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-                            )
-                    )
+                    .dashboardCard(cornerRadius: 8)
 
                     // 3. Monitored Surfaces
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Monitored Surfaces & Storage")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.heading)
 
                         VStack(spacing: 6) {
                             SurfaceStatusRow(
@@ -246,7 +232,7 @@ public struct SettingsSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Pricing Engine")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.heading)
 
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -255,11 +241,11 @@ public struct SettingsSheet: View {
                                 if let date = tracker.pricingSyncDate {
                                     Text("Last synced: \(date.formatted(date: .abbreviated, time: .shortened))")
                                         .font(.system(size: 10))
-                                        .foregroundColor(.secondary)
+                                        .foregroundColor(DashboardTheme.detail)
                                 } else {
                                     Text("Using built-in Gemini Flash/Pro offline rates")
                                         .font(.system(size: 10))
-                                        .foregroundColor(.secondary)
+                                        .foregroundColor(DashboardTheme.detail)
                                 }
                             }
 
@@ -277,10 +263,7 @@ public struct SettingsSheet: View {
                             }
                         }
                         .padding(8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
-                        )
+                        .dashboardCard(cornerRadius: 6)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -294,7 +277,7 @@ public struct SettingsSheet: View {
             HStack(spacing: 8) {
                 Text(appVersionString)
                     .font(.system(size: 10))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
 
                 Text("•")
                     .font(.system(size: 10))
@@ -312,7 +295,7 @@ public struct SettingsSheet: View {
                         Text("GitHub")
                             .font(.system(size: 10))
                     }
-                    .foregroundColor(.accentColor)
+                    .foregroundColor(DashboardTheme.link)
                 }
                 .buttonStyle(.plain)
                 .help("Open GitHub Repository")
@@ -324,7 +307,7 @@ public struct SettingsSheet: View {
                 }) {
                     Image(systemName: "power")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                 }
                 .buttonStyle(.plain)
                 .help("Quit App")
@@ -362,7 +345,7 @@ public struct SettingsSheet: View {
                     .font(.system(size: 11, weight: .semibold))
                 Text(subtitle)
                     .font(.system(size: 9.5))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
             }
 
             Spacer()
@@ -420,7 +403,7 @@ public struct SurfaceStatusRow: View {
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
                             .background(Color.green.opacity(0.15))
-                            .foregroundColor(.green)
+                            .foregroundColor(DashboardTheme.positive)
                             .cornerRadius(3)
                     } else {
                         Text("Not Found")
@@ -428,14 +411,14 @@ public struct SurfaceStatusRow: View {
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
                             .background(Color.secondary.opacity(0.12))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.detail)
                             .cornerRadius(3)
                     }
                 }
 
                 Text(path)
                     .font(.system(size: 9, design: .monospaced))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -450,7 +433,7 @@ public struct SurfaceStatusRow: View {
                 }) {
                     Image(systemName: "folder")
                         .font(.system(size: 11))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                 }
                 .buttonStyle(.plain)
                 .help("Open in Finder")
@@ -458,9 +441,6 @@ public struct SurfaceStatusRow: View {
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
-        )
+        .dashboardCard(cornerRadius: 6)
     }
 }

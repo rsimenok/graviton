@@ -20,7 +20,7 @@ public struct SessionRowView: View {
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1.5)
                         .background(session.surface.badgeColor.opacity(0.15))
-                        .foregroundColor(session.surface.badgeColor)
+                        .foregroundColor(DashboardTheme.heading)
                         .cornerRadius(3)
 
                     Text(shortSessionId(session.sessionId))
@@ -34,7 +34,7 @@ public struct SessionRowView: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
                         .background(Color.blue.opacity(0.12))
-                        .foregroundColor(.blue)
+                        .foregroundColor(DashboardTheme.link)
                         .cornerRadius(4)
                         .lineLimit(1)
                 }
@@ -43,13 +43,13 @@ public struct SessionRowView: View {
 
                 Text(TrackerViewModel.formatCurrency(session.estimatedCost))
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundColor(.green)
+                    .foregroundColor(DashboardTheme.positive)
             }
 
             HStack {
                 Text("\(session.stepCount) steps")
                     .font(.system(size: 10))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
 
                 Text("•")
                     .font(.system(size: 8))
@@ -57,27 +57,24 @@ public struct SessionRowView: View {
 
                 Text("\(TrackerViewModel.formatCompact(session.totalTokens)) tokens")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
 
                 if session.cacheReadTokens > 0 {
                     Text("(\(Int(session.cacheHitRatio * 100))% cached)")
                         .font(.system(size: 9))
-                        .foregroundColor(.purple)
+                        .foregroundColor(DashboardTheme.cache)
                 }
 
                 Spacer()
 
                 Text(relativeDateString(for: session.lastUpdated))
                     .font(.system(size: 10))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
             }
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35))
-        )
+        .dashboardCard(cornerRadius: 8)
     }
 
     private func shortSessionId(_ id: String) -> String {

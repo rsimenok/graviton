@@ -37,14 +37,19 @@ public struct QuotaBucket: Identifiable, Sendable, Codable {
         max(0.0, 100.0 - remainingPercent)
     }
 
-    /// Color gauge matching Syrtis: green > 25%, amber 10-25%, red <= 10%
+    enum Level { case critical, warning, normal }
+
+    var level: Level {
+        if remainingPercent <= 10 { return .critical }
+        if remainingPercent <= 25 { return .warning }
+        return .normal
+    }
+
     public var gaugeColor: Color {
-        if remainingPercent <= 10.0 {
-            return Color(red: 0.937, green: 0.267, blue: 0.267) // Red
-        } else if remainingPercent <= 25.0 {
-            return Color(red: 0.961, green: 0.620, blue: 0.043) // Amber / Orange
-        } else {
-            return Color(red: 0.133, green: 0.773, blue: 0.369) // Green
+        switch level {
+        case .critical: Color(red: 0.937, green: 0.267, blue: 0.267)
+        case .warning: Color(red: 0.961, green: 0.620, blue: 0.043)
+        case .normal: DashboardTheme.positive
         }
     }
 

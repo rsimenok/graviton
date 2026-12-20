@@ -50,7 +50,7 @@ public struct HistoryView: View {
             }) {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
                     .frame(width: 24, height: 24)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Circle())
@@ -70,7 +70,7 @@ public struct HistoryView: View {
             }) {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
                     .frame(width: 24, height: 24)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Circle())
@@ -87,7 +87,7 @@ public struct HistoryView: View {
                         .frame(width: 6, height: 6)
                     Text(tracker.selectedSurface.shortLabel)
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.heading)
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -97,7 +97,7 @@ public struct HistoryView: View {
 
             Text("\(annualMetrics.activeMonths) active mo")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundColor(.secondary)
+                .foregroundColor(DashboardTheme.detail)
         }
         .padding(.vertical, 2)
     }
@@ -108,12 +108,12 @@ public struct HistoryView: View {
             HStack {
                 Text(verbatim: "\(tracker.selectedHistoryYear) ANNUAL SUMMARY")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
                     .tracking(0.8)
                 Spacer()
                 Text("TOTAL SPEND")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
                     .tracking(0.5)
             }
 
@@ -124,7 +124,7 @@ public struct HistoryView: View {
                         .foregroundColor(.primary)
                     Text("\(annualMetrics.sessions) sessions • \(Int(annualMetrics.cacheHitRatio * 100))% cache hit")
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                 }
 
                 Spacer()
@@ -132,22 +132,15 @@ public struct HistoryView: View {
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(TrackerViewModel.formatCurrency(annualMetrics.cost))
                         .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundColor(.green)
+                        .foregroundColor(DashboardTheme.positive)
                     Text("USD")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(.secondary.opacity(0.8))
+                        .foregroundColor(DashboardTheme.detail)
                 }
             }
         }
         .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.7))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                )
-        )
+        .dashboardCard(cornerRadius: 10)
     }
 
     // MARK: - 3. Infographics: Monthly Cost Bar Chart (Swift Charts)
@@ -156,7 +149,7 @@ public struct HistoryView: View {
             HStack {
                 Text("MONTHLY SPENDING TREND")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
                     .tracking(0.5)
 
                 Spacer()
@@ -176,14 +169,14 @@ public struct HistoryView: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(Color.accentColor.opacity(0.15))
-                        .foregroundColor(.accentColor)
+                        .foregroundColor(DashboardTheme.link)
                         .cornerRadius(4)
                     }
                     .buttonStyle(.plain)
                 } else {
                     Text("Tap bar to filter")
                         .font(.system(size: 9))
-                        .foregroundColor(.secondary.opacity(0.7))
+                        .foregroundColor(DashboardTheme.detail)
                 }
             }
 
@@ -214,6 +207,7 @@ public struct HistoryView: View {
                 AxisMarks(values: .automatic) { value in
                     AxisValueLabel()
                         .font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(DashboardTheme.detail)
                 }
             }
             .chartYAxis {
@@ -224,7 +218,7 @@ public struct HistoryView: View {
                         if let d = value.as(Double.self) {
                             Text("$\(Int(d))")
                                 .font(.system(size: 8))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.detail)
                         }
                     }
                 }
@@ -232,14 +226,7 @@ public struct HistoryView: View {
             .frame(height: 95)
             .padding(.vertical, 4)
             .padding(.horizontal, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-                    )
-            )
+            .dashboardCard(cornerRadius: 10)
         }
     }
 
@@ -271,14 +258,14 @@ public struct HistoryView: View {
             HStack {
                 Text("MONTHLY DETAILS")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
                     .tracking(0.5)
 
                 Spacer()
 
                 Text("\(displayedRecords.count) months")
                     .font(.system(size: 10))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
             }
 
             if displayedRecords.isEmpty {
@@ -289,10 +276,10 @@ public struct HistoryView: View {
                         .padding(.top, 10)
                     Text(verbatim: "No usage recorded for \(tracker.selectedHistoryYear)")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                     Text("Historical usage will appear here automatically.")
                         .font(.system(size: 9))
-                        .foregroundColor(.secondary.opacity(0.7))
+                        .foregroundColor(DashboardTheme.detail)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
@@ -391,12 +378,12 @@ public struct MonthlyCardView: View {
 
                         Text(String(record.year))
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.detail)
                     }
 
                     Text("\(metrics.sessions) sessions • \(record.stepCount) steps")
                         .font(.system(size: 9.5))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                 }
 
                 Spacer()
@@ -404,11 +391,11 @@ public struct MonthlyCardView: View {
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(TrackerViewModel.formatCurrency(metrics.cost))
                         .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundColor(.green)
+                        .foregroundColor(DashboardTheme.positive)
 
                     Text(TrackerViewModel.formatCompact(metrics.tokens) + " tokens")
                         .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                 }
             }
 
@@ -417,9 +404,9 @@ public struct MonthlyCardView: View {
 
             // Token Breakdown: Input / Cache / Output
             HStack(spacing: 6) {
-                tokenMetricChip(label: "In", value: record.inputTokens, color: .blue)
-                tokenMetricChip(label: "Cache", value: record.cacheReadTokens, color: .purple)
-                tokenMetricChip(label: "Out", value: record.outputTokens, color: .orange)
+                tokenMetricChip(label: "In", value: record.inputTokens, color: DashboardTheme.link)
+                tokenMetricChip(label: "Cache", value: record.cacheReadTokens, color: DashboardTheme.cache)
+                tokenMetricChip(label: "Out", value: record.outputTokens, color: DashboardTheme.warning)
 
                 Spacer()
 
@@ -429,7 +416,7 @@ public struct MonthlyCardView: View {
                     Text("\(Int(record.cacheHitRatio * 100))% hit")
                         .font(.system(size: 9, weight: .bold))
                 }
-                .foregroundColor(.purple)
+                .foregroundColor(DashboardTheme.cache)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
                 .background(Color.purple.opacity(0.12))
@@ -451,7 +438,7 @@ public struct MonthlyCardView: View {
                                 .foregroundColor(item.surface.badgeColor)
                             Text(item.surface.shortLabel)
                                 .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(item.surface.badgeColor)
+                                .foregroundColor(DashboardTheme.heading)
                             Text(TrackerViewModel.formatCurrency(item.stat.cost))
                                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                                 .foregroundColor(.primary)
@@ -480,7 +467,7 @@ public struct MonthlyCardView: View {
                                 .lineLimit(1)
                             Text(TrackerViewModel.formatCurrency(mod.cost))
                                 .font(.system(size: 8.5, weight: .bold))
-                                .foregroundColor(.green)
+                                .foregroundColor(DashboardTheme.positive)
                         }
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
@@ -492,14 +479,7 @@ public struct MonthlyCardView: View {
             }
         }
         .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(isSelected ? 0.95 : 0.65))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 1.5 : 1)
-                )
-        )
+        .dashboardCard(cornerRadius: 10, selection: isSelected ? .accentColor : nil)
         .contentShape(Rectangle())
         .onTapGesture {
             onTap()
@@ -510,7 +490,7 @@ public struct MonthlyCardView: View {
         HStack(spacing: 2) {
             Text(label + ":")
                 .font(.system(size: 8.5, weight: .medium))
-                .foregroundColor(.secondary)
+                .foregroundColor(DashboardTheme.detail)
             Text(TrackerViewModel.formatCompact(value))
                 .font(.system(size: 8.5, weight: .bold, design: .rounded))
                 .foregroundColor(color)

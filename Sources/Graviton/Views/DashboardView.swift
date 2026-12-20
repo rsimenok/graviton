@@ -92,6 +92,7 @@ public struct DashboardView: View {
             }
         }
         .frame(width: 380, height: 620)
+        .background(DashboardTheme.panel)
         .background(FocusRingCleaner())
         .focusEffectDisabled()
         .animation(.easeInOut(duration: 0.18), value: tracker.isShowingSettings)
@@ -120,7 +121,7 @@ public struct DashboardView: View {
                             .font(.system(size: 14, weight: .bold))
                         Text("Antigravity Token & Cost Monitor")
                             .font(.system(size: 10))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.detail)
                     }
 
                     Spacer()
@@ -157,7 +158,7 @@ public struct DashboardView: View {
                         Button(action: { tracker.refresh(forceQuota: true) }) {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.detail)
                         }
                         .buttonStyle(.plain)
                         .focusable(false)
@@ -171,7 +172,7 @@ public struct DashboardView: View {
                     }) {
                         Image(systemName: "gearshape.fill")
                             .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.detail)
                     }
                     .buttonStyle(.plain)
                     .focusable(false)
@@ -238,7 +239,7 @@ public struct DashboardView: View {
 
                 Text("Live file watcher active")
                     .font(.system(size: 10))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
 
                 Spacer()
 
@@ -247,7 +248,7 @@ public struct DashboardView: View {
                 }) {
                     Image(systemName: "power")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
@@ -299,7 +300,8 @@ public struct DashboardView: View {
                             subtitle: "Context cache hit",
                             icon: "sparkles",
                             iconColor: .purple,
-                            badgeText: "75% off"
+                            badgeText: "75% off",
+                            badgeTextColor: DashboardTheme.cache
                         )
                     }
 
@@ -317,7 +319,7 @@ public struct DashboardView: View {
                             value: String(format: "%.1f%%", tracker.cacheHitPercentage),
                             subtitle: "Cached / prompt ratio",
                             icon: "leaf.fill",
-                            iconColor: .green
+                            iconColor: DashboardTheme.positive
                         )
                     }
                 }
@@ -356,7 +358,7 @@ public struct ActiveQuotaSummaryView: View {
                                 .foregroundColor(.blue)
                             Text("ACTIVE QUOTA & LIMITS")
                                 .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.heading)
                                 .tracking(0.5)
                         }
 
@@ -368,7 +370,7 @@ public struct ActiveQuotaSummaryView: View {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 7, weight: .bold))
                         }
-                        .foregroundColor(.blue)
+                        .foregroundColor(DashboardTheme.link)
                     }
 
                     HStack(spacing: 12) {
@@ -387,30 +389,30 @@ public struct ActiveQuotaSummaryView: View {
                                     HStack(spacing: 3) {
                                         Text("5h: \(Int(fiveH.remainingPercent.rounded()))%")
                                             .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                            .foregroundColor(fiveH.gaugeColor)
+                                            .foregroundColor(fiveH.labelColor)
 
                                         Text("• Wk: \(Int(wk.remainingPercent.rounded()))%")
                                             .font(.system(size: 9, weight: .medium, design: .rounded))
-                                            .foregroundColor(wk.gaugeColor)
+                                            .foregroundColor(wk.labelColor)
                                     }
                                 } else if let fiveH = group.fiveHourBucket {
                                     HStack(spacing: 3) {
                                         Text("5h: \(Int(fiveH.remainingPercent.rounded()))%")
                                             .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                            .foregroundColor(fiveH.gaugeColor)
+                                            .foregroundColor(fiveH.labelColor)
                                     }
                                 } else if let wk = group.weeklyBucket {
                                     HStack(spacing: 3) {
                                         Text("Wk: \(Int(wk.remainingPercent.rounded()))%")
                                             .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                            .foregroundColor(wk.gaugeColor)
+                                            .foregroundColor(wk.labelColor)
                                     }
                                 } else if let first = group.buckets.first {
                                     HStack(spacing: 3) {
                                         let prefix = first.window.isEmpty ? "" : "\(first.window): "
                                         Text("\(prefix)\(Int(first.remainingPercent.rounded()))%")
                                             .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                            .foregroundColor(first.gaugeColor)
+                                            .foregroundColor(first.labelColor)
                                     }
                                 }
                             }
@@ -419,14 +421,7 @@ public struct ActiveQuotaSummaryView: View {
                     }
                 }
                 .padding(9)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-                        )
-                )
+                .dashboardCard(cornerRadius: 8)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 14)
@@ -446,7 +441,7 @@ public struct RecentSessionsSection: View {
             HStack {
                 Text("RECENT SESSIONS")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
                     .tracking(0.5)
 
                 Spacer()
@@ -456,7 +451,7 @@ public struct RecentSessionsSection: View {
                 }) {
                     Text("View all (\(tracker.filteredSessions.count)) →")
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.accentColor)
+                        .foregroundColor(DashboardTheme.link)
                 }
                 .buttonStyle(.plain)
             }
@@ -470,7 +465,7 @@ public struct RecentSessionsSection: View {
                         .padding(.top, 4)
                     Text("No sessions recorded for \(tracker.selectedPeriod.rawValue.lowercased())")
                         .font(.system(size: 10))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 60)
@@ -500,7 +495,7 @@ public struct SessionsListView: View {
                     HStack(spacing: 4) {
                         Text("Model filter:")
                             .font(.system(size: 10))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.heading)
 
                         Button(action: { tracker.selectedModelFilter = nil }) {
                             HStack(spacing: 3) {
@@ -512,7 +507,7 @@ public struct SessionsListView: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.blue.opacity(0.15))
-                            .foregroundColor(.blue)
+                            .foregroundColor(DashboardTheme.link)
                             .cornerRadius(4)
                         }
                         .buttonStyle(.plain)
@@ -521,7 +516,7 @@ public struct SessionsListView: View {
                 } else {
                     Text("SESSIONS IN THIS PERIOD")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.heading)
                         .tracking(0.5)
                 }
 
@@ -529,7 +524,7 @@ public struct SessionsListView: View {
 
                 Text("\(tracker.filteredSessions.count) active")
                     .font(.system(size: 10))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.detail)
             }
             .padding(.horizontal, 14)
 
@@ -541,7 +536,7 @@ public struct SessionsListView: View {
                         .foregroundColor(.secondary.opacity(0.4))
                     Text("No sessions recorded for \(tracker.selectedPeriod.rawValue.lowercased())")
                         .font(.system(size: 11))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                     Spacer()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -597,7 +592,7 @@ public struct SurfaceBreakdownView: View {
 
                             Text("\(metrics.sessionsCount) ses")
                                 .font(.system(size: 8.5, weight: .medium))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.detail)
                         }
 
                         Text(TrackerViewModel.formatCompact(metrics.tokens))
@@ -607,21 +602,14 @@ public struct SurfaceBreakdownView: View {
                         HStack {
                             Text(TrackerViewModel.formatCurrency(metrics.cost))
                                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                .foregroundColor(.green)
+                                .foregroundColor(DashboardTheme.positive)
 
                             Spacer()
                         }
                     }
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(surface.badgeColor.opacity(0.2), lineWidth: 1)
-                            )
-                    )
+                    .dashboardCard(cornerRadius: 8, border: surface.badgeColor.opacity(0.35))
                 }
                 .buttonStyle(.plain)
                 .help("Filter to \(surface.rawValue)")

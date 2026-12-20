@@ -29,7 +29,7 @@ public struct ModelUsageRowView: View {
 
                         Text(String(format: "%.1f%%", model.percentageOfTotal))
                             .font(.system(size: 10, weight: .medium, design: .rounded))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.detail)
                     }
 
                     Spacer()
@@ -46,7 +46,7 @@ public struct ModelUsageRowView: View {
                         HStack(spacing: 2) {
                             Text("In")
                                 .font(.system(size: 9))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.detail)
                             Text(TrackerViewModel.formatCompact(model.inputTokens))
                                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                                 .foregroundColor(.primary)
@@ -55,25 +55,25 @@ public struct ModelUsageRowView: View {
                         HStack(spacing: 2) {
                             Text("Out")
                                 .font(.system(size: 9))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.detail)
                             Text(TrackerViewModel.formatCompact(model.outputTokens))
                                 .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                .foregroundColor(.orange)
+                                .foregroundColor(DashboardTheme.warning)
                         }
 
                         HStack(spacing: 2) {
                             Text("CR")
                                 .font(.system(size: 9))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.detail)
                             Text(TrackerViewModel.formatCompact(model.cacheReadTokens))
                                 .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                .foregroundColor(.purple)
+                                .foregroundColor(DashboardTheme.cache)
                         }
 
                         if model.cacheHitPercentage > 0 {
                             Text("(\(Int(model.cacheHitPercentage))% hit)")
                                 .font(.system(size: 8))
-                                .foregroundColor(.purple.opacity(0.8))
+                                .foregroundColor(DashboardTheme.cache)
                         }
                     }
 
@@ -82,7 +82,7 @@ public struct ModelUsageRowView: View {
                     // Cost in bold green (like Syrtis)
                     Text(TrackerViewModel.formatCurrency(model.estimatedCost))
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundColor(.green)
+                        .foregroundColor(DashboardTheme.positive)
                 }
 
                 // Quota & Limits Indicator (if available)
@@ -95,7 +95,7 @@ public struct ModelUsageRowView: View {
                                     .frame(width: 5, height: 5)
                                 Text("5h: \(Int(fiveHour.remainingPercent.rounded()))% left")
                                     .font(.system(size: 9, weight: .medium, design: .rounded))
-                                    .foregroundColor(fiveHour.gaugeColor)
+                                    .foregroundColor(fiveHour.labelColor)
                             }
                         }
 
@@ -106,7 +106,7 @@ public struct ModelUsageRowView: View {
                                     .frame(width: 5, height: 5)
                                 Text("Wk: \(Int(weekly.remainingPercent.rounded()))% left")
                                     .font(.system(size: 9, weight: .medium, design: .rounded))
-                                    .foregroundColor(weekly.gaugeColor)
+                                    .foregroundColor(weekly.labelColor)
                             }
                         }
 
@@ -116,7 +116,7 @@ public struct ModelUsageRowView: View {
                         if !countdown.isEmpty {
                             Text(countdown)
                                 .font(.system(size: 8))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.detail)
                         }
                     }
                     .padding(.top, 1)
@@ -124,14 +124,7 @@ public struct ModelUsageRowView: View {
             }
             .padding(.vertical, 7)
             .padding(.horizontal, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(isSelected ? model.color.opacity(0.12) : Color(nsColor: .controlBackgroundColor).opacity(0.45))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(isSelected ? model.color : Color.primary.opacity(0.06), lineWidth: isSelected ? 1.5 : 1)
-                    )
-            )
+            .dashboardCard(cornerRadius: 8, selection: isSelected ? model.color : nil)
         }
         .buttonStyle(.plain)
     }
@@ -161,7 +154,7 @@ public struct ModelsView: View {
                                 .font(.system(size: 13, weight: .bold))
                             Text("\(tracker.modelUsages.count) models • \(TrackerViewModel.formatCompact(tracker.totalTokens)) • \(TrackerViewModel.formatCurrency(tracker.totalCost))")
                                 .font(.system(size: 10))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.detail)
                         }
 
                         Spacer()
@@ -178,14 +171,14 @@ public struct ModelsView: View {
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(Color.blue.opacity(0.15))
-                                    .foregroundColor(.blue)
+                                    .foregroundColor(DashboardTheme.link)
                                     .cornerRadius(4)
                                 }
                                 .buttonStyle(.plain)
                             } else {
                                 Text("LiteLLM rates")
                                     .font(.system(size: 9, weight: .medium))
-                                    .foregroundColor(.secondary)
+                                    .foregroundColor(DashboardTheme.detail)
                             }
                         }
                     }
@@ -215,7 +208,7 @@ public struct ModelsView: View {
                                 .foregroundColor(.secondary.opacity(0.4))
                             Text("No model usage recorded for \(tracker.selectedPeriod.rawValue.lowercased())")
                                 .font(.system(size: 11))
-                                .foregroundColor(.secondary)
+                                .foregroundColor(DashboardTheme.detail)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 24)
@@ -265,7 +258,7 @@ public struct ModelLimitsSectionView: View {
                         .foregroundColor(.blue)
                     Text("ACTIVE LIMITS & QUOTA")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.heading)
                         .tracking(0.5)
                 }
 
@@ -279,7 +272,7 @@ public struct ModelLimitsSectionView: View {
                     Button(action: { tracker.refreshQuota(force: true) }) {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DashboardTheme.detail)
                     }
                     .buttonStyle(.plain)
                     .help("Refresh quota limits from agy")
@@ -298,10 +291,10 @@ public struct ModelLimitsSectionView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "info.circle")
                         .font(.system(size: 12))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                     Text(tracker.isFetchingQuota ? "Querying Antigravity quota..." : "Quota limits available when Antigravity CLI is active")
                         .font(.system(size: 10))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                     Spacer()
                 }
                 .padding(8)
@@ -335,7 +328,7 @@ public struct QuotaGroupCardView: View {
                 if let desc = group.description {
                     Text("• " + desc.replacingOccurrences(of: "Models within this group: ", with: ""))
                         .font(.system(size: 9))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                         .lineLimit(1)
                 }
 
@@ -349,14 +342,7 @@ public struct QuotaGroupCardView: View {
             }
         }
         .padding(9)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-                )
-        )
+        .dashboardCard(cornerRadius: 8)
     }
 }
 
@@ -374,18 +360,18 @@ public struct QuotaBucketRowView: View {
             HStack {
                 Text(bucket.windowDisplayName)
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
 
                 Spacer()
 
                 HStack(spacing: 4) {
                     Text("\(Int(bucket.remainingPercent.rounded()))% left")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundColor(bucket.gaugeColor)
+                        .foregroundColor(bucket.labelColor)
 
                     Text(usedText)
                         .font(.system(size: 9))
-                        .foregroundColor(.secondary.opacity(0.8))
+                        .foregroundColor(DashboardTheme.detail)
                         .help(usageHelp)
                 }
             }
@@ -409,7 +395,7 @@ public struct QuotaBucketRowView: View {
                 if !bucket.resetCountdownText.isEmpty {
                     Text(bucket.resetCountdownText)
                         .font(.system(size: 8.5))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DashboardTheme.detail)
                 }
 
                 Spacer()
@@ -417,7 +403,7 @@ public struct QuotaBucketRowView: View {
                 if let resetTime = bucket.resetTime {
                     Text(Self.resetDateFormatter.string(from: resetTime))
                         .font(.system(size: 8))
-                        .foregroundColor(.secondary.opacity(0.6))
+                        .foregroundColor(DashboardTheme.detail)
                 }
             }
         }
@@ -454,7 +440,7 @@ public struct ModelDistributionBar: View {
             HStack {
                 Text("MODEL DISTRIBUTION")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(DashboardTheme.heading)
                     .tracking(0.5)
 
                 Spacer()
@@ -464,7 +450,7 @@ public struct ModelDistributionBar: View {
                 }) {
                     Text("View all (\(tracker.modelUsages.count)) →")
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.accentColor)
+                        .foregroundColor(DashboardTheme.link)
                 }
                 .buttonStyle(.plain)
             }
@@ -501,14 +487,11 @@ public struct ModelDistributionBar: View {
 
                                 Text(String(format: "%.0f%%", model.percentageOfTotal))
                                     .font(.system(size: 9))
-                                    .foregroundColor(.secondary)
+                                    .foregroundColor(DashboardTheme.detail)
                             }
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2.5)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6))
-                            )
+                            .dashboardCard(cornerRadius: 4)
                         }
                         .buttonStyle(.plain)
                     }
