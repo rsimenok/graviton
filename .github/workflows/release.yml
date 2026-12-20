@@ -37,6 +37,9 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Check dashboard layout with the release toolchain
+        run: swift test -c release --filter DashboardLayoutTests
+
       - name: Validate Required Secrets
         env:
           APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}

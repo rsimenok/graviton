@@ -1,6 +1,23 @@
 import SwiftUI
 import AppKit
 
+extension View {
+    @ViewBuilder
+    func dashboardPicker(compact: Bool = false) -> some View {
+        let picker = self.pickerStyle(.segmented).labelsHidden()
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            // A regular five-segment picker can force the entire 380 pt dashboard wider.
+            picker.buttonSizing(.flexible).controlSize(compact ? .mini : .regular)
+        } else {
+            picker
+        }
+        #else
+        picker
+        #endif
+    }
+}
+
 public struct DashboardView: View {
     @ObservedObject var tracker: TrackerViewModel
 
@@ -121,8 +138,7 @@ public struct DashboardView: View {
                         Text(tab.rawValue).tag(tab)
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                .dashboardPicker()
                 .focusable(false)
 
                 // 2. Surface Selector (All | 2.0 | CLI | IDE)
@@ -131,8 +147,7 @@ public struct DashboardView: View {
                         Text(surface.shortLabel).tag(surface)
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                .dashboardPicker()
                 .focusable(false)
 
                 // 3. Period Selector (Today | Yesterday | This Week | This Month | All Time)
@@ -142,8 +157,7 @@ public struct DashboardView: View {
                             Text(period.rawValue).tag(period)
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    .dashboardPicker(compact: true)
                     .focusable(false)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }

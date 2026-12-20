@@ -98,13 +98,10 @@ public struct SettingsSheet: View {
                             .cornerRadius(5)
                         }
 
-                        Picker("Display Mode", selection: $tracker.displayMode) {
-                            Text("Tokens (\(TrackerViewModel.formatCompact(tracker.totalTokens)))").tag(StatusDisplayMode.tokens)
-                            Text("Cost (\(TrackerViewModel.formatMenuBarCurrency(tracker.totalCost)))").tag(StatusDisplayMode.cost)
-                            Text("Icon Only").tag(StatusDisplayMode.compact)
+                        ViewThatFits(in: .horizontal) {
+                            displayModePicker(showTotals: true)
+                            displayModePicker(showTotals: false)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
 
                         Text("Choose whether the top menu bar shows token count, estimated cost in USD, or only the app icon.")
                             .font(.system(size: 9.5))
@@ -340,6 +337,17 @@ public struct SettingsSheet: View {
             tracker.refreshLaunchAtLoginStatus()
             tracker.refreshNotificationAuthorizationStatus()
         }
+    }
+
+    private func displayModePicker(showTotals: Bool) -> some View {
+        Picker("Display Mode", selection: $tracker.displayMode) {
+            Text(showTotals ? "Tokens (\(TrackerViewModel.formatCompact(tracker.totalTokens)))" : "Tokens")
+                .tag(StatusDisplayMode.tokens)
+            Text(showTotals ? "Cost (\(TrackerViewModel.formatMenuBarCurrency(tracker.totalCost)))" : "Cost")
+                .tag(StatusDisplayMode.cost)
+            Text("Icon Only").tag(StatusDisplayMode.compact)
+        }
+        .dashboardPicker()
     }
 
     private func resetAlertsRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
