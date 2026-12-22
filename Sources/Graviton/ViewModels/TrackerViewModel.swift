@@ -203,32 +203,35 @@ public final class TrackerViewModel: ObservableObject {
         wakeRetryTask?.cancel()
     }
 
-    private func setupLifecycleObservers() {
-        let dayChanged = NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
-            .map { _ in () }
-        let clockChanged = NotificationCenter.default.publisher(for: .NSSystemClockDidChange)
-            .map { _ in () }
-        let timeZoneChanged = NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
-            .map { _ in () }
-        let systemWoke = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
-            .map { _ in () }
-
-        Publishers.Merge3(dayChanged, clockChanged, timeZoneChanged)
+    static func observeCalendarChanges(
+        in center: NotificationCenter,
+        perform action: @escaping @MainActor () -> Void
+    ) -> AnyCancellable {
+        // macOS posts the midnight notification on a background queue.
+        // Keep main-actor closures downstream of receive(on:).
+        Publishers.Merge3(
+            center.publisher(for: .NSCalendarDayChanged),
+            center.publisher(for: .NSSystemClockDidChange),
+            center.publisher(for: .NSSystemTimeZoneDidChange)
+        )
             .receive(on: RunLoop.main)
-            .sink { [weak self] in
-                guard let self = self else { return }
-                self.recomputeMetrics()
-                self.refresh()
-            }
-            .store(in: &cancellables)
+            .sink { _ in action() }
+    }
 
+    private func setupLifecycleObservers() {
+        Self.observeCalendarChanges(in: .default) { [weak self] in
+            guard let self else { return }
+            self.recomputeMetrics()
+            self.refresh()
+        }
+        .store(in: &cancellables)
+
+        let systemWoke = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
         let screenWoke = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidWakeNotification)
-            .map { _ in () }
         let unlocked = DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.screenIsUnlocked"))
-            .map { _ in () }
         Publishers.Merge3(systemWoke, screenWoke, unlocked)
             .receive(on: RunLoop.main)
-            .sink { [weak self] in
+            .sink { [weak self] _ in
                 guard let self else { return }
                 self.recomputeMetrics()
                 self.refresh(includeQuota: false)
