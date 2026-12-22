@@ -49,6 +49,8 @@ public struct ComputedMetrics: Sendable {
 
 @MainActor
 public final class TrackerViewModel: ObservableObject {
+    let updates: AppUpdates
+
     @Published public var selectedPeriod: TimePeriod = .today {
         didSet {
             UserDefaults.standard.set(selectedPeriod.rawValue, forKey: "agy_selected_period")
@@ -160,6 +162,7 @@ public final class TrackerViewModel: ObservableObject {
         self.fiveHourResetStore = fiveHourResetStore
         self.notificationManager = notificationManager
         self.userDefaults = userDefaults
+        self.updates = AppUpdates(defaults: userDefaults)
         self.wakeRetryDelays = wakeRetryDelays
         self.wakeCoalesceInterval = wakeCoalesceInterval
         self.periodicResetCheckInterval = periodicResetCheckInterval
@@ -196,6 +199,7 @@ public final class TrackerViewModel: ObservableObject {
         refresh(forceQuota: true)
         startWatcher()
         setupLifecycleObservers()
+        updates.check()
         syncPricing(force: true)
     }
 
@@ -251,6 +255,7 @@ public final class TrackerViewModel: ObservableObject {
             refresh(includeQuota: false)
         }
         syncPricing(now: now)
+        updates.check(now: now)
         guard !isFetchingQuota else { return }
         let enabledStores: [(window: QuotaResetWindow, store: QuotaResetStore)] = [
             (window: .weekly, store: weeklyResetStore),
