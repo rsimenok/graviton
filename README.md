@@ -83,6 +83,7 @@ Built entirely with **SwiftUI** and **AppKit** with a modern Liquid Glass aesthe
 - **Status Bar Display Options**: Show estimated Cost (`$0.24`), Token count (`125k`), combined, or Icon only.
 - **Path Health Indicators**: Live status indicators for all monitored directories with direct "Reveal in Finder" actions.
 - **Manual Pricing Sync**: One-click update for LiteLLM tariff rates.
+- **Update checks** — Graviton checks GitHub for stable releases at launch and every 24 hours. Dismiss the banner to hide it for that version. The release link stays in Settings. Turn off automatic checks under **Settings → System** or click the installed version to check manually at any time. Updates are downloaded and installed manually.
 
 ---
 

@@ -110,7 +110,7 @@ public struct SettingsSheet: View {
                     .padding(10)
                     .dashboardCard(cornerRadius: 8)
 
-                    // 2. System (Launch at Login)
+                    // 2. System
                     VStack(alignment: .leading, spacing: 8) {
                         Text("SYSTEM")
                             .font(.system(size: 10, weight: .bold))
@@ -158,7 +158,19 @@ public struct SettingsSheet: View {
 
                         Divider()
 
-                        resetAlertsRow(
+                        systemToggleRow(
+                            icon: "arrow.down.circle",
+                            title: "Automatically check for updates",
+                            subtitle: "Check GitHub at launch and once a day.",
+                            isOn: Binding(
+                                get: { tracker.updates.automatic },
+                                set: { tracker.updates.automatic = $0 }
+                            )
+                        )
+
+                        Divider()
+
+                        systemToggleRow(
                             title: "Weekly Reset Alerts",
                             subtitle: "Notify when Google resets your weekly quota limit.",
                             isOn: Binding(
@@ -166,10 +178,11 @@ public struct SettingsSheet: View {
                                 set: { tracker.setWeeklyResetNotifications(enabled: $0) }
                             )
                         )
+                        .disabled(tracker.notificationAuthorizationState == .unavailable)
 
                         Divider()
 
-                        resetAlertsRow(
+                        systemToggleRow(
                             title: "5-Hour Reset Alerts",
                             subtitle: "Notify when Google resets your 5-hour quota limit.",
                             isOn: Binding(
@@ -177,6 +190,7 @@ public struct SettingsSheet: View {
                                 set: { tracker.setFiveHourResetNotifications(enabled: $0) }
                             )
                         )
+                        .disabled(tracker.notificationAuthorizationState == .unavailable)
 
                         if tracker.notificationAuthorizationState == .unavailable {
                             Text("Available when running from an installed application bundle.")
@@ -275,30 +289,47 @@ public struct SettingsSheet: View {
 
             // Footer / Actions
             HStack(spacing: 8) {
-                Text(appVersionString)
-                    .font(.system(size: 10))
-                    .foregroundColor(DashboardTheme.detail)
+                if let version = tracker.updates.installed {
+                    Button("Graviton v\(version)") {
+                        tracker.updates.check(manual: true)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Check for updates now")
+                    .accessibilityHint("Check for updates now")
+                    .disabled(tracker.updates.isChecking)
+                    if tracker.updates.isChecking {
+                        ProgressView().controlSize(.mini)
+                    }
+                } else {
+                    Text("Graviton")
+                }
 
                 Text("•")
                     .font(.system(size: 10))
                     .foregroundColor(.secondary.opacity(0.4))
 
-                Button(action: {
-                    if let url = URL(string: "https://github.com/rsimenok/graviton") {
-                        NSWorkspace.shared.open(url)
-                        dismissWindow()
+                if let release = tracker.updates.available {
+                    Link("\(release.tag) available ↗", destination: release.url)
+                        .buttonStyle(.plain)
+                        .foregroundColor(DashboardTheme.link)
+                        .help("View release on GitHub")
+                } else {
+                    Button(action: {
+                        if let url = URL(string: "https://github.com/rsimenok/graviton") {
+                            NSWorkspace.shared.open(url)
+                            dismissWindow()
+                        }
+                    }) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.system(size: 9))
+                            Text("GitHub")
+                        }
+                        .foregroundColor(DashboardTheme.link)
                     }
-                }) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "arrow.up.right.square")
-                            .font(.system(size: 9))
-                        Text("GitHub")
-                            .font(.system(size: 10))
-                    }
-                    .foregroundColor(DashboardTheme.link)
+                    .buttonStyle(.plain)
+                    .help("Open GitHub Repository")
                 }
-                .buttonStyle(.plain)
-                .help("Open GitHub Repository")
 
                 Spacer()
 
@@ -312,6 +343,8 @@ public struct SettingsSheet: View {
                 .buttonStyle(.plain)
                 .help("Quit App")
             }
+            .font(.system(size: 10))
+            .foregroundColor(DashboardTheme.detail)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
         }
@@ -333,9 +366,9 @@ public struct SettingsSheet: View {
         .dashboardPicker()
     }
 
-    private func resetAlertsRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
+    private func systemToggleRow(icon: String = "bell.badge.fill", title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "bell.badge.fill")
+            Image(systemName: icon)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(.accentColor)
                 .frame(width: 16)
@@ -353,15 +386,7 @@ public struct SettingsSheet: View {
             Toggle(title, isOn: isOn)
                 .toggleStyle(.switch)
                 .labelsHidden()
-                .disabled(tracker.notificationAuthorizationState == .unavailable)
         }
-    }
-
-    private var appVersionString: String {
-        if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
-            return "Graviton v\(version)"
-        }
-        return "Graviton"
     }
 
     private func dismissWindow() {

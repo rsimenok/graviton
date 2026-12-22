@@ -152,7 +152,8 @@ public final class TrackerViewModel: ObservableObject {
         userDefaults: UserDefaults = .standard,
         wakeRetryDelays: [TimeInterval] = [5, 15, 30],
         wakeCoalesceInterval: TimeInterval = 2,
-        periodicResetCheckInterval: TimeInterval = 1800
+        periodicResetCheckInterval: TimeInterval = 1800,
+        installedVersion: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     ) {
         self.launchAtLoginManager = launchAtLoginManager
         self.pricing = pricing
@@ -162,7 +163,7 @@ public final class TrackerViewModel: ObservableObject {
         self.fiveHourResetStore = fiveHourResetStore
         self.notificationManager = notificationManager
         self.userDefaults = userDefaults
-        self.updates = AppUpdates(defaults: userDefaults)
+        self.updates = AppUpdates(installed: installedVersion, defaults: userDefaults)
         self.wakeRetryDelays = wakeRetryDelays
         self.wakeCoalesceInterval = wakeCoalesceInterval
         self.periodicResetCheckInterval = periodicResetCheckInterval

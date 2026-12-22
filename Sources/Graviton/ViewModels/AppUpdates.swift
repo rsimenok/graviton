@@ -30,7 +30,7 @@ final class AppUpdates {
     }
 
     init(
-        installed: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+        installed: String?,
         defaults: UserDefaults = .standard,
         lookup: @escaping () async throws -> AppRelease? = AppRelease.latest
     ) {

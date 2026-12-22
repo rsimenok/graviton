@@ -179,6 +179,34 @@ public struct DashboardView: View {
                     .help("Settings")
                 }
 
+                if let release = tracker.updates.banner {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .foregroundColor(DashboardTheme.positive)
+                        Text("Graviton \(release.tag) is available")
+                            .foregroundColor(DashboardTheme.heading)
+                            .lineLimit(1)
+                        Spacer()
+                        Link("View ↗", destination: release.url)
+                            .foregroundColor(DashboardTheme.link)
+                            .help("View release on GitHub")
+                        Button(action: tracker.updates.dismiss) {
+                            Image(systemName: "xmark")
+                                .frame(width: 20, height: 20)
+                                .contentShape(Rectangle())
+                                .foregroundColor(DashboardTheme.detail)
+                        }
+                        .accessibilityLabel("Dismiss this update")
+                        .help("Dismiss this update")
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.leading, 9)
+                    .padding(.trailing, 4)
+                    .padding(.vertical, 3)
+                    .dashboardCard(cornerRadius: 7)
+                }
+
                 // 1. Top-Level Lens Switcher (Overview | Models | Sessions)
                 Picker("Lens", selection: $tracker.currentView) {
                     ForEach(AppViewTab.allCases) { tab in

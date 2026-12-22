@@ -12,6 +12,31 @@ struct DashboardLayoutTests {
         }
     }
 
+    @Test("Dismissing an update frees the banner space without removing the Settings link")
+    func updateBanner() async throws {
+        let suite = "DashboardLayoutTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let updates = AppUpdates(installed: "1.0.0", defaults: defaults) { AppRelease(tag: "v1.10.0") }
+        await updates.check()?.value
+        let tracker = TrackerViewModel(startBackgroundServices: false, userDefaults: defaults, installedVersion: "1.0.0")
+        #expect(tracker.updates.banner?.tag == "v1.10.0")
+        func pickerOffset() throws -> CGFloat {
+            let host = layout(tracker)
+            let picker = try #require(segmentedControls(in: host).first)
+            let frame = picker.convert(picker.bounds, to: host)
+            #expect(host.bounds.insetBy(dx: 12, dy: 0).contains(frame))
+            return host.isFlipped ? frame.minY : host.bounds.maxY - frame.maxY
+        }
+        let withBanner = try pickerOffset()
+        tracker.updates.dismiss()
+        let withoutBanner = try pickerOffset()
+        #expect(withBanner > withoutBanner)
+        tracker.isShowingSettings = true
+        #expect(tracker.updates.available?.tag == "v1.10.0")
+        _ = try pickerOffset()
+    }
+
     @Test("Settings display mode stays inside its card with large usage totals")
     func settings() throws {
         let tracker = TrackerViewModel(startBackgroundServices: false)
